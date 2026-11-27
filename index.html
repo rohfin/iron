@@ -1,0 +1,3736 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Obstetric Iron Sucrose Dose Calculator</title>
+    <meta
+      name="description"
+      content="Clinical decision support tool for obstetric Ganzoni iron deficit calculation, IV iron sucrose dosing regimens, and administration schedules."
+    />
+    <meta name="theme-color" content="#0f766e" />
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Iron Calc" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- React 18 UMD & Babel Standalone (works directly via file://) -->
+    <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7/babel.min.js"></script>
+
+    <style>
+      html,
+      body {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+        position: relative;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.dark {
+        color-scheme: dark;
+      }
+
+      /* Smooth progressive disclosure collapse/expand */
+      .collapsible-grid {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition: grid-template-rows 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+      }
+
+      .collapsible-grid[data-open="true"] {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+
+      .collapsible-inner {
+        overflow: hidden;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+          scroll-behavior: auto !important;
+        }
+      }
+
+      @page {
+        size: A4 portrait;
+        margin: 8mm 10mm;
+      }
+
+      @media print {
+        html,
+        body {
+          width: 100% !important;
+          height: auto !important;
+          min-height: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+
+        #root {
+          width: 100% !important;
+          height: auto !important;
+          min-height: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          display: block !important;
+        }
+
+        header,
+        nav,
+        main,
+        footer,
+        [class*="fixed"],
+        [class*="sticky"] {
+          display: none !important;
+        }
+
+        .order-sheet-print {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          margin: 0 auto !important;
+          padding: 0 !important;
+          box-shadow: none !important;
+          border: none !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+        }
+
+        .print-grid-2 {
+          display: grid !important;
+          grid-template-columns: 1fr 1fr !important;
+          gap: 8px !important;
+        }
+
+        .print-avoid-break {
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useMemo, useEffect, useRef } = React;
+
+      /* =====================================================================
+         INLINE ICONS (Zero external icon CDN dependencies)
+         ===================================================================== */
+      const IconSun = ({ className = 'w-4 h-4' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2" /><path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" /><path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
+        </svg>
+      );
+
+      const IconMoon = ({ className = 'w-4 h-4' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+      );
+
+      const IconChevronDown = ({ className = 'w-4 h-4' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      );
+
+      const IconX = ({ className = 'w-4 h-4' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18" /><path d="m6 6 12 12" />
+        </svg>
+      );
+
+      const IconRotateCcw = ({ className = 'w-3.5 h-3.5' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      );
+
+      const IconPlus = ({ className = 'w-3.5 h-3.5' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12h14" /><path d="M12 5v14" />
+        </svg>
+      );
+
+      const IconTrash2 = ({ className = 'w-3.5 h-3.5' }) => (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 6h18" />
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+          <line x1="10" x2="10" y1="11" y2="17" />
+          <line x1="14" x2="14" y1="11" y2="17" />
+        </svg>
+      );
+
+      /* =====================================================================
+         CLIPBOARD HELPER (Works safely under both https:// and file://)
+         ===================================================================== */
+      function copyTextToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return fallbackCopy(text);
+      }
+
+      function fallbackCopy(text) {
+        return new Promise((resolve, reject) => {
+          try {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.top = '-9999px';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      /* =====================================================================
+         PRESETS & DEFAULT PROTOCOL SETTINGS
+         ===================================================================== */
+      const DEFAULT_PROTOCOL_SETTINGS = {
+        defaultTargetHb: 13.0,
+        ganzoniFactor: 2.4,
+        adultStores: 500,
+        paediatricStoresRate: 15,
+        paediatricCutoffKg: 35,
+        bmiThreshold: 30.0,
+        ampouleSizeMg: 100,
+        concentrationMgPerMl: 20,
+        routineDoseMinMg: 100,
+        routineDoseMaxMg: 200,
+        routineFreqMin: 1,
+        routineFreqMax: 3,
+        weightThresholdKg: 70,
+        maxDoseRatePerKg: 7.0,
+        maxDoseCapMg: 500,
+        maxDoseInfusionHours: 3.5,
+      };
+
+      const OBSTETRIC_DEFAULT_PRESET = {
+        id: 'obstetric',
+        label: 'Obstetric Anaemia (2nd & 3rd Trimester)',
+        description: 'Obstetric dual-weight protocol with target Hb 13.0 g/dL',
+        mode: 'max_dose',
+        inputs: {
+          patientName: '',
+          patientId: '',
+          startDate: '',
+          age: undefined,
+          weightKg: undefined,
+          bookingWeightKg: undefined,
+          isObstetric: true,
+          heightCm: undefined,
+          currentHb: undefined,
+          targetHb: 13,
+          ironStores: undefined,
+          sex: 'female',
+          ferritin: undefined,
+          tsat: undefined,
+        },
+      };
+
+      /* =====================================================================
+         CLINICAL CALCULATION ENGINE (Ganzoni + Iron Sucrose Obstetric Protocol)
+         ===================================================================== */
+      function calculateDevineIbw(heightCm, sex) {
+        if (!heightCm || heightCm <= 0) return 0;
+        const inches = heightCm / 2.54;
+        const diffInches = inches - 60;
+        const base = sex === 'male' ? 50.0 : 45.5;
+        const ibw = base + 2.3 * diffInches;
+        return Math.max(15.0, ibw);
+      }
+
+      function getInfusionDetails(doseMg, maxInfusionHours = 3.5) {
+        const roundedDose = Math.round(doseMg);
+
+        if (roundedDose <= 100) {
+          return {
+            salineMl: 100,
+            durationMinutes: 15,
+            durationFormatted: '≥ 15 min',
+            durationStr: '≥ 15 min (IV infusion in 100 mL 0.9% NaCl)',
+          };
+        }
+
+        if (roundedDose <= 200) {
+          return {
+            salineMl: 100,
+            durationMinutes: 30,
+            durationFormatted: '≥ 30 min',
+            durationStr: '≥ 30 min (IV infusion in 100 mL 0.9% NaCl)',
+          };
+        }
+
+        if (roundedDose <= 300) {
+          return {
+            salineMl: 250,
+            durationMinutes: 90,
+            durationFormatted: '≥ 1.5 h',
+            durationStr: '≥ 1.5 h (IV infusion in 250 mL 0.9% NaCl; max 1×/wk)',
+          };
+        }
+
+        if (roundedDose <= 400) {
+          return {
+            salineMl: 400,
+            durationMinutes: 150,
+            durationFormatted: '≥ 2.5 h',
+            durationStr: '≥ 2.5 h (IV infusion in 400 mL 0.9% NaCl; max 1×/wk)',
+          };
+        }
+
+        const hoursFormatted = maxInfusionHours === 3.5 ? '3.5' : `${maxInfusionHours}`;
+        const durationFormatted = `≥ ${hoursFormatted} h`;
+        return {
+          salineMl: 500,
+          durationMinutes: Math.round(maxInfusionHours * 60),
+          durationFormatted,
+          durationStr: `${durationFormatted} (prolonged IV infusion in 500 mL 0.9% NaCl; max 1×/wk)`,
+        };
+      }
+
+      function calculateIronSucroseRegimen(
+        inputs,
+        settings = DEFAULT_PROTOCOL_SETTINGS,
+        mode = 'max_dose',
+        standardDoseMg = 200,
+        standardFreqPerWeek = 2,
+        rounding = 'amp',
+        customDoses = null
+      ) {
+        const sex = 'female';
+        const actualWeightKg = Math.max(0, inputs.weightKg || 0);
+        const currentWeightKg = actualWeightKg;
+        const isObstetric = true;
+        const bookingWeightKg =
+          inputs.bookingWeightKg && inputs.bookingWeightKg > 0
+            ? inputs.bookingWeightKg
+            : undefined;
+
+        const hasCurrentHb = inputs.currentHb !== undefined && inputs.currentHb > 0;
+        const hasTargetHb = inputs.targetHb !== undefined && inputs.targetHb > 0;
+        const currentHb = hasCurrentHb ? inputs.currentHb : 0;
+        const targetHb = hasTargetHb ? inputs.targetHb : 0;
+        const age = inputs.age;
+        const heightCm = inputs.heightCm && inputs.heightCm > 0 ? inputs.heightCm : undefined;
+
+        let bmi = undefined;
+        let bookingBmi = undefined;
+        let ibw = undefined;
+        let isIbwUsed = false;
+
+        if (heightCm && heightCm > 0) {
+          ibw = calculateDevineIbw(heightCm, sex);
+          const heightM = heightCm / 100;
+
+          if (currentWeightKg > 0) {
+            bmi = currentWeightKg / (heightM * heightM);
+          }
+
+          if (bookingWeightKg && bookingWeightKg > 0) {
+            bookingBmi = bookingWeightKg / (heightM * heightM);
+            if (bookingBmi > settings.bmiThreshold && ibw > 0) {
+              isIbwUsed = true;
+            }
+          } else if (bmi && bmi > settings.bmiThreshold && ibw > 0) {
+            isIbwUsed = true;
+          }
+        }
+
+        let ganzoniWeightKg = currentWeightKg;
+        if (bookingWeightKg && bookingWeightKg > 0) {
+          ganzoniWeightKg = isIbwUsed && ibw ? ibw : bookingWeightKg;
+        } else {
+          ganzoniWeightKg = isIbwUsed && ibw ? ibw : currentWeightKg;
+        }
+
+        const maxDoseWeightKg = currentWeightKg;
+        const dosingWeightKg = ganzoniWeightKg;
+
+        const isPaediatricWeight =
+          ganzoniWeightKg > 0 && ganzoniWeightKg < settings.paediatricCutoffKg;
+
+        const autoStores = isPaediatricWeight
+          ? settings.paediatricStoresRate * ganzoniWeightKg
+          : settings.adultStores;
+
+        const ironStoresMg =
+          inputs.ironStores !== undefined && !isNaN(inputs.ironStores) && inputs.ironStores >= 0
+            ? inputs.ironStores
+            : autoStores;
+
+        const hasDeficitInputs = ganzoniWeightKg > 0 && hasCurrentHb && hasTargetHb;
+        const hbDeficit = hasCurrentHb && hasTargetHb ? targetHb - currentHb : 0;
+        const ganzoniHbDeficitMg = hasDeficitInputs
+          ? ganzoniWeightKg * Math.max(0, hbDeficit) * settings.ganzoniFactor
+          : 0;
+        const totalIronDeficitMg =
+          hasDeficitInputs && hbDeficit > 0
+            ? Math.max(0, ganzoniHbDeficitMg + ironStoresMg)
+            : 0;
+
+        let maxSingleDoseMg = 0;
+        if (maxDoseWeightKg > 0) {
+          if (maxDoseWeightKg <= settings.weightThresholdKg) {
+            maxSingleDoseMg = maxDoseWeightKg * settings.maxDoseRatePerKg;
+          } else {
+            maxSingleDoseMg = settings.maxDoseCapMg;
+          }
+        }
+
+        const practicalAmpouleMaxDoseMg = Math.max(
+          0,
+          Math.floor(maxSingleDoseMg / settings.ampouleSizeMg + 1e-9) * settings.ampouleSizeMg
+        );
+
+        const totalWholeAmpoules =
+          totalIronDeficitMg > 0
+            ? Math.ceil(totalIronDeficitMg / settings.ampouleSizeMg - 1e-9)
+            : 0;
+
+        const minMaxDoseVisitsExact =
+          maxSingleDoseMg > 0 && totalIronDeficitMg > 0
+            ? Math.ceil(totalIronDeficitMg / maxSingleDoseMg - 1e-9)
+            : 0;
+        const effectiveMaxForAmpoules =
+          practicalAmpouleMaxDoseMg > 0 ? practicalAmpouleMaxDoseMg : maxSingleDoseMg;
+        const minMaxDoseVisitsAmpoules =
+          effectiveMaxForAmpoules > 0 && totalWholeAmpoules > 0
+            ? Math.ceil((totalWholeAmpoules * settings.ampouleSizeMg) / effectiveMaxForAmpoules - 1e-9)
+            : 0;
+
+        const warnings = [];
+        const flags = [];
+
+        if (bookingWeightKg && bookingWeightKg > 0) {
+          warnings.push({
+            id: 'obstetric-dual-weights',
+            severity: 'info',
+            title: 'Obstetric Dual-Weight Protocol Applied',
+            description: `Ganzoni iron deficit is calculated using Booking (Pre-pregnancy) Weight (${ganzoniWeightKg.toFixed(
+              1
+            )} kg${isIbwUsed && ibw ? ' [Devine IBW]' : ''}) to eliminate gestational weight bias. Maximum Single Dose ceiling (${maxSingleDoseMg.toFixed(
+              1
+            )} mg) is calculated using Current Weight (${currentWeightKg.toFixed(1)} kg) to evaluate acute maternal circulatory volume tolerance.`,
+          });
+        }
+
+        if (isIbwUsed && ibw) {
+          const sexLabel = 'Female (45.5 kg baseline)';
+          const evaluatedBmi = bookingBmi ?? bmi;
+          const evaluatedWeight = bookingWeightKg ?? actualWeightKg;
+          warnings.push({
+            id: 'ibw-used',
+            severity: 'warning',
+            title: `BMI ${evaluatedBmi ? evaluatedBmi.toFixed(1) : '—'} kg/m² exceeds threshold (${settings.bmiThreshold}): Devine IBW applied`,
+            description: `Ganzoni iron deficit is calculated using Devine Ideal Body Weight (${ibw.toFixed(
+              1
+            )} kg for ${sexLabel}) rather than ${bookingWeightKg ? 'booking weight' : 'actual weight'} (${evaluatedWeight.toFixed(
+              1
+            )} kg) to avoid parenteral iron overdosing in obesity.`,
+          });
+        } else if (!heightCm && (currentWeightKg > 0 || (bookingWeightKg && bookingWeightKg > 0))) {
+          warnings.push({
+            id: 'no-height',
+            severity: 'info',
+            title: 'Height not recorded — BMI and IBW unassessed',
+            description: `If patient BMI is > ${settings.bmiThreshold} kg/m², guideline recommendations suggest using Ideal Body Weight for the Ganzoni equation and maximum dose ceiling.`,
+          });
+        }
+
+        if (hasCurrentHb && hasTargetHb && hbDeficit <= 0) {
+          warnings.push({
+            id: 'no-hb-deficit',
+            severity: 'critical',
+            title: 'No Hb deficit: Current Hb ≥ Target Hb',
+            description: `Patient's current Hb (${currentHb.toFixed(1)} g/dL) meets or exceeds target (${targetHb.toFixed(
+              1
+            )} g/dL). Ganzoni deficit is 0 mg. Verify clinical indication for parenteral iron.`,
+          });
+        }
+
+        if (age !== undefined && age > 0 && age < 18) {
+          warnings.push({
+            id: 'paediatric-age',
+            severity: 'warning',
+            title: `Age ${age} (< 18 years): Adolescent obstetric precautions apply`,
+            description:
+              'Iron sucrose dosing parameters shown reflect adult obstetric protocols. Refer to local adolescent/paediatric formulary guidelines before prescribing.',
+          });
+        }
+
+        if (isPaediatricWeight) {
+          warnings.push({
+            id: 'paediatric-weight',
+            severity: 'warning',
+            title: `Weight < ${settings.paediatricCutoffKg} kg: Stores computed at ${settings.paediatricStoresRate} mg/kg`,
+            description: `Stores component adjusted to weight-based formula (${(
+              settings.paediatricStoresRate * dosingWeightKg
+            ).toFixed(0)} mg) instead of standard 500 mg adult reserve.`,
+          });
+        }
+
+        if (
+          (inputs.ferritin !== undefined && inputs.ferritin >= 300) ||
+          (inputs.tsat !== undefined && inputs.tsat >= 45)
+        ) {
+          warnings.push({
+            id: 'iron-overload',
+            severity: 'critical',
+            title: 'Iron studies suggest iron repletion or potential overload',
+            description: `Ferritin ${inputs.ferritin ? inputs.ferritin + ' µg/L' : '—'} (≥ 300) or TSAT ${
+              inputs.tsat ? inputs.tsat + '%' : '—'
+            } (≥ 45%). IV iron is contraindicated in iron overload or unconfirmed iron deficiency.`,
+          });
+        }
+
+        const isMaxMode = mode === 'max_dose';
+        const ampMode = rounding === 'amp';
+        const roundingIncrement = ampMode ? 0 : parseFloat(rounding);
+
+        let singleDose = isMaxMode ? maxSingleDoseMg : standardDoseMg;
+        const frequencyPerWeek = isMaxMode
+          ? 1
+          : Math.max(settings.routineFreqMin, Math.min(settings.routineFreqMax, standardFreqPerWeek));
+
+        let plannedIronTotal = totalIronDeficitMg;
+
+        if (ampMode) {
+          plannedIronTotal =
+            Math.ceil(totalIronDeficitMg / settings.ampouleSizeMg - 1e-9) * settings.ampouleSizeMg;
+          if (isMaxMode) {
+            if (practicalAmpouleMaxDoseMg > 0) {
+              singleDose = practicalAmpouleMaxDoseMg;
+            } else {
+              flags.push('Calculated maximum single dose is less than 1 whole ampoule (100 mg).');
+            }
+          }
+        }
+
+        const defaultCalculatedDoses = [];
+        if (singleDose > 0 && plannedIronTotal > 0) {
+          const fullCount = Math.floor(plannedIronTotal / singleDose + 1e-9);
+          let rem = plannedIronTotal - fullCount * singleDose;
+          if (rem < 0.05) rem = 0;
+
+          for (let i = 0; i < fullCount; i++) {
+            defaultCalculatedDoses.push(singleDose);
+          }
+
+          if (rem > 0) {
+            let finalDose = rem;
+            if (roundingIncrement > 0) {
+              finalDose = Math.min(
+                Math.ceil(rem / roundingIncrement - 1e-9) * roundingIncrement,
+                singleDose
+              );
+            }
+            defaultCalculatedDoses.push(finalDose);
+          }
+        }
+
+        const isCustomDoses = Boolean(customDoses && customDoses.length > 0);
+        const doses = isCustomDoses && customDoses ? [...customDoses] : defaultCalculatedDoses;
+
+        const exceedingDoses = doses.filter((d) => d > maxSingleDoseMg + 0.01);
+        if (exceedingDoses.length > 0) {
+          flags.push(
+            `Scheduled dose (${exceedingDoses.map((d) => `${d} mg`).join(', ')}) exceeds patient's weight-based maximum single dose ceiling (${maxSingleDoseMg.toFixed(1)} mg).`
+          );
+        } else if (!isMaxMode && singleDose > maxSingleDoseMg) {
+          flags.push(
+            `Selected standard dose (${singleDose} mg) exceeds the patient's weight-based maximum single dose (${maxSingleDoseMg.toFixed(
+              1
+            )} mg).`
+          );
+        }
+
+        const lastDose = doses[doses.length - 1];
+        if (doses.length > 0 && lastDose && lastDose < settings.routineDoseMinMg) {
+          flags.push(
+            `Final dose (${lastDose.toFixed(
+              1
+            )} mg) is below the routine single-dose floor of ${settings.routineDoseMinMg} mg. Clinician discretion required whether to administer fractional ampoule or omit.`
+          );
+        }
+
+        const plannedTotalMg = doses.reduce((sum, d) => sum + d, 0);
+        const differenceMg = plannedTotalMg - totalIronDeficitMg;
+        const weeksTotal = doses.length > 0 ? Math.ceil(doses.length / frequencyPerWeek) : 0;
+
+        const allAdministrations = [];
+        const scheduledWeeks = [];
+        let runningCumulative = 0;
+
+        const baseDate = inputs.startDate ? new Date(inputs.startDate + 'T00:00:00') : undefined;
+
+        for (let wk = 0; wk < weeksTotal; wk++) {
+          const weekDoses = doses.slice(wk * frequencyPerWeek, wk * frequencyPerWeek + frequencyPerWeek);
+          const weekAdmins = [];
+          let weekTotal = 0;
+          let weekAmpoules = 0;
+          let weekVol = 0;
+          let weekHasFlag = false;
+
+          weekDoses.forEach((dose, doseIndex) => {
+            runningCumulative += dose;
+            weekTotal += dose;
+            const amp = dose / settings.ampouleSizeMg;
+            const vol = dose / settings.concentrationMgPerMl;
+            weekAmpoules += amp;
+            weekVol += vol;
+
+            const adminGlobalIndex = wk * frequencyPerWeek + doseIndex + 1;
+            const isLastDose = adminGlobalIndex === doses.length;
+            const isFlagged = isLastDose && dose < settings.routineDoseMinMg;
+            if (isFlagged) weekHasFlag = true;
+
+            const defaultDoseAtIdx = defaultCalculatedDoses[adminGlobalIndex - 1];
+            const isCustomAdjusted =
+              isCustomDoses &&
+              (defaultDoseAtIdx === undefined || Math.abs(defaultDoseAtIdx - dose) > 0.1);
+            const exceedsMaxSingleDose = maxSingleDoseMg > 0 && dose > maxSingleDoseMg + 0.01;
+
+            let dateStr = undefined;
+            if (baseDate && !isNaN(baseDate.getTime())) {
+              const adminDate = new Date(baseDate);
+              if (isMaxMode || frequencyPerWeek === 1) {
+                adminDate.setDate(baseDate.getDate() + (adminGlobalIndex - 1) * 7);
+              } else if (frequencyPerWeek === 2) {
+                const weekIdx = Math.floor((adminGlobalIndex - 1) / 2);
+                const dayOffset = (adminGlobalIndex - 1) % 2 === 0 ? 0 : 3;
+                adminDate.setDate(baseDate.getDate() + weekIdx * 7 + dayOffset);
+              } else {
+                const weekIdx = Math.floor((adminGlobalIndex - 1) / 3);
+                const dayOffset = ((adminGlobalIndex - 1) % 3) * 2;
+                adminDate.setDate(baseDate.getDate() + weekIdx * 7 + dayOffset);
+              }
+              dateStr = adminDate.toLocaleDateString('en-GB', {
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              });
+            }
+
+            const infusionDetails = getInfusionDetails(dose, settings.maxDoseInfusionHours);
+
+            const adminObj = {
+              adminNumber: adminGlobalIndex,
+              weekNumber: wk + 1,
+              dateStr,
+              doseMg: dose,
+              volumeMl: vol,
+              ampoules: amp,
+              diluentSalineMl: infusionDetails.salineMl,
+              infusionDurationStr: infusionDetails.durationStr,
+              infusionDurationFormatted: infusionDetails.durationFormatted,
+              cumulativeMg: runningCumulative,
+              isFlaggedLow: isFlagged,
+              isCustomAdjusted,
+              exceedsMaxSingleDose,
+            };
+
+            weekAdmins.push(adminObj);
+            allAdministrations.push(adminObj);
+          });
+
+          scheduledWeeks.push({
+            weekNumber: wk + 1,
+            administrations: weekAdmins,
+            weeklyTotalMg: weekTotal,
+            weeklyAmpoules: weekAmpoules,
+            weeklyVolumeMl: weekVol,
+            hasFlag: weekHasFlag,
+          });
+        }
+
+        return {
+          sex,
+          actualWeightKg,
+          currentWeightKg,
+          bookingWeightKg,
+          isObstetric,
+          ganzoniWeightKg,
+          maxDoseWeightKg,
+          dosingWeightKg,
+          isIbwUsed,
+          bmi,
+          bookingBmi,
+          ibw,
+          isPaediatricWeight,
+          ironStoresMg,
+          hbDeficit,
+          ganzoniHbDeficitMg,
+          totalIronDeficitMg,
+          maxSingleDoseMg,
+          practicalAmpouleMaxDoseMg,
+          totalWholeAmpoules,
+          minMaxDoseVisitsExact,
+          minMaxDoseVisitsAmpoules,
+          doses,
+          defaultDoses: defaultCalculatedDoses,
+          isCustomDoses,
+          plannedTotalMg,
+          differenceMg,
+          weeksTotal,
+          scheduledWeeks,
+          allAdministrations,
+          warnings,
+          flags,
+        };
+      }
+
+      function recalculateDosesWithCascade(
+        currentDoses,
+        editIndex,
+        newDoseMg,
+        targetTotalMg,
+        mode,
+        maxSingleDoseMg,
+        standardDoseMg = 200,
+        ampouleSizeMg = 100
+      ) {
+        const clampedNewDose = Math.max(0, Math.round(newDoseMg));
+        const resultDoses = currentDoses.slice(0, editIndex);
+        resultDoses.push(clampedNewDose);
+
+        const sumSoFar = resultDoses.reduce((a, b) => a + b, 0);
+        let remaining = Math.max(0, targetTotalMg - sumSoFar);
+
+        let defaultStepDose = standardDoseMg;
+        if (mode === 'max_dose') {
+          const practicalMax = Math.max(0, Math.floor(maxSingleDoseMg / ampouleSizeMg) * ampouleSizeMg);
+          defaultStepDose =
+            practicalMax > 0 ? practicalMax : maxSingleDoseMg > 0 ? maxSingleDoseMg : 200;
+        }
+
+        while (remaining > 0.05) {
+          const nextDose = Math.min(defaultStepDose, remaining);
+          resultDoses.push(nextDose);
+          remaining -= nextDose;
+        }
+
+        return resultDoses;
+      }
+
+      /* =====================================================================
+         HOOKS (Theme & Online Status)
+         ===================================================================== */
+      function useTheme() {
+        const [theme, setTheme] = useState(() => {
+          try {
+            const saved = window.localStorage.getItem('iron-calc-theme');
+            if (saved === 'light' || saved === 'dark') return saved;
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+              return 'dark';
+            }
+          } catch (_) {}
+          return 'light';
+        });
+
+        useEffect(() => {
+          const root = document.documentElement;
+          if (theme === 'dark') {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+          try {
+            window.localStorage.setItem('iron-calc-theme', theme);
+          } catch (_) {}
+        }, [theme]);
+
+        const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+        return { theme, toggleTheme };
+      }
+
+      function useOnlineStatus() {
+        const [isOnline, setIsOnline] = useState(
+          typeof navigator !== 'undefined' ? navigator.onLine : true
+        );
+        const [hasChanged, setHasChanged] = useState(false);
+
+        useEffect(() => {
+          let timer;
+          const handleOnline = () => {
+            setIsOnline(true);
+            setHasChanged(true);
+            clearTimeout(timer);
+            timer = setTimeout(() => setHasChanged(false), 4000);
+          };
+          const handleOffline = () => {
+            setIsOnline(false);
+            setHasChanged(true);
+          };
+
+          window.addEventListener('online', handleOnline);
+          window.addEventListener('offline', handleOffline);
+          return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+            clearTimeout(timer);
+          };
+        }, []);
+
+        return { isOnline, hasChanged };
+      }
+
+      /* =====================================================================
+         UI COMPONENTS
+         ===================================================================== */
+      function OfflineIndicator() {
+        const { isOnline, hasChanged } = useOnlineStatus();
+        if (isOnline && !hasChanged) return null;
+
+        return (
+          <div className="fixed top-16 right-4 sm:right-6 z-40 max-w-sm pointer-events-none print:hidden">
+            <div className="px-3.5 py-2 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 font-medium text-[12px] rounded-xl border border-neutral-200 dark:border-neutral-800">
+              {!isOnline ? 'Offline mode · Calculations run locally' : 'Network reconnected'}
+            </div>
+          </div>
+        );
+      }
+
+      function NotificationToast({ message, duration = 3200, onDismiss }) {
+        useEffect(() => {
+          if (duration <= 0) return;
+          const timer = setTimeout(() => onDismiss(), duration);
+          return () => clearTimeout(timer);
+        }, [duration, onDismiss]);
+
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 pointer-events-auto print:hidden"
+          >
+            <div
+              className="bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 rounded-xl px-4 py-2.5 flex items-center gap-3"
+              style={{ width: 'max-content', maxWidth: '90vw', height: 'auto' }}
+            >
+              <span className="text-[13px] font-medium leading-snug">{message}</span>
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="p-1 opacity-70 hover:opacity-100 rounded transition-opacity cursor-pointer"
+                aria-label="Dismiss message"
+              >
+                <IconX className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      function ModalDialog({
+        isOpen,
+        onClose,
+        title,
+        subtitle,
+        children,
+        footer,
+        className = '',
+        bodyClassName = '',
+        maxWidth = '90vw',
+        widthMode = 'max-content',
+        showCloseButton = true,
+      }) {
+        const dialogRef = useRef(null);
+
+        useEffect(() => {
+          if (!isOpen) return;
+          const handleKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+          };
+          window.addEventListener('keydown', handleKeyDown);
+          return () => window.removeEventListener('keydown', handleKeyDown);
+        }, [isOpen, onClose]);
+
+        useEffect(() => {
+          if (isOpen && dialogRef.current) {
+            dialogRef.current.focus();
+          }
+        }, [isOpen]);
+
+        if (!isOpen) return null;
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/40 dark:bg-black/65 backdrop-blur-[2px] print:hidden"
+            onClick={onClose}
+          >
+            <div
+              ref={dialogRef}
+              tabIndex={-1}
+              onClick={(e) => e.stopPropagation()}
+              className={`bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 rounded-2xl border border-neutral-200 dark:border-neutral-800 flex flex-col overflow-hidden outline-none ${className}`}
+              style={{
+                width: widthMode,
+                maxWidth,
+                height: 'auto',
+                maxHeight: '92vh',
+              }}
+            >
+              {(title || showCloseButton) && (
+                <div className="sticky top-0 bg-white dark:bg-neutral-950 border-b border-neutral-200/80 dark:border-neutral-800/80 px-5 sm:px-6 py-4 flex items-center justify-between gap-4 z-10 shrink-0">
+                  <div className="min-w-0 pr-2 w-full">
+                    {typeof title === 'string' ? (
+                      <h2 className="text-[16px] sm:text-[18px] font-semibold text-neutral-900 dark:text-neutral-100 tracking-tight leading-snug">
+                        {title}
+                      </h2>
+                    ) : (
+                      title
+                    )}
+                    {subtitle && (
+                      <p className="text-[12px] sm:text-[13px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-normal">
+                        {subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  {showCloseButton && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close dialog"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer shrink-0"
+                    >
+                      <IconX className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div
+                className={`flex-1 overflow-y-auto p-5 sm:p-6 text-[13px] text-neutral-700 dark:text-neutral-300 leading-relaxed ${bodyClassName}`}
+              >
+                {children}
+              </div>
+
+              {footer && (
+                <div className="sticky bottom-0 bg-neutral-50/80 dark:bg-neutral-900/60 border-t border-neutral-200/80 dark:border-neutral-800/80 px-5 sm:px-6 py-3.5 flex items-center justify-end gap-2.5 z-10 shrink-0">
+                  {footer}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function ConfirmDialog({
+        isOpen,
+        onClose,
+        onConfirm,
+        title,
+        message,
+        confirmLabel = 'Confirm',
+        cancelLabel = 'Cancel',
+        tone = 'neutral',
+      }) {
+        const dialogRef = useRef(null);
+
+        useEffect(() => {
+          if (!isOpen) return;
+          const handleKeyDown = (e) => {
+            if (e.key === 'Escape') onClose();
+          };
+          window.addEventListener('keydown', handleKeyDown);
+          return () => window.removeEventListener('keydown', handleKeyDown);
+        }, [isOpen, onClose]);
+
+        useEffect(() => {
+          if (isOpen && dialogRef.current) {
+            dialogRef.current.focus();
+          }
+        }, [isOpen]);
+
+        if (!isOpen) return null;
+
+        const confirmBtnStyles = {
+          danger: 'bg-rose-600 hover:bg-rose-700 text-white',
+          warning: 'bg-teal-700 hover:bg-teal-800 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950',
+          neutral: 'bg-teal-700 hover:bg-teal-800 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950',
+          success: 'bg-teal-700 hover:bg-teal-800 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950',
+        };
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/65 backdrop-blur-[2px] print:hidden"
+            onClick={onClose}
+          >
+            <div
+              ref={dialogRef}
+              tabIndex={-1}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-6 overflow-hidden flex flex-col gap-5 outline-none"
+              style={{ width: 'max-content', maxWidth: 'min(90vw, 420px)', height: 'auto' }}
+            >
+              <div className="space-y-1.5">
+                <h3 className="text-[16px] font-semibold text-neutral-900 dark:text-neutral-100 leading-snug">
+                  {title}
+                </h3>
+                <p className="text-[13px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                  {message}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-neutral-200/80 dark:border-neutral-800/80">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[44px] px-4 py-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
+                >
+                  {cancelLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onConfirm();
+                    onClose();
+                  }}
+                  className={`min-h-[44px] px-4 py-2 text-[13px] font-medium rounded-xl transition-colors cursor-pointer ${confirmBtnStyles[tone]}`}
+                >
+                  {confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function Header({ theme, onToggleTheme }) {
+        return (
+          <header className="border-b border-neutral-200/80 dark:border-neutral-800/80 bg-white/90 dark:bg-neutral-950/90 backdrop-blur-sm sticky top-0 z-30 print:hidden">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6">
+              <div className="flex items-center justify-between gap-4 h-14">
+                <h1 className="text-[15px] sm:text-[16px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100 truncate">
+                  Obstetric Iron Sucrose Calculator
+                </h1>
+
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 text-[13px] font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer shrink-0"
+                >
+                  {theme === 'dark' ? (
+                    <>
+                      <IconSun className="w-4 h-4" />
+                      <span className="hidden sm:inline">Light</span>
+                    </>
+                  ) : (
+                    <>
+                      <IconMoon className="w-4 h-4" />
+                      <span className="hidden sm:inline">Dark</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </header>
+        );
+      }
+
+      function PatientInputsForm({ inputs, onChange, calculatedBmi, bookingBmi }) {
+        const updateField = (field, value) => {
+          onChange({
+            ...inputs,
+            isObstetric: true,
+            sex: 'female',
+            [field]: value,
+          });
+        };
+
+        const parseOptionalFloat = (raw) => {
+          if (raw === '') return undefined;
+          const val = parseFloat(raw);
+          return isNaN(val) ? undefined : val;
+        };
+
+        const parseOptionalInt = (raw) => {
+          if (raw === '') return undefined;
+          const val = parseInt(raw, 10);
+          return isNaN(val) ? undefined : val;
+        };
+
+        const inputBase =
+          'w-full min-h-[44px] px-3 py-2 text-[14px] bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 transition-colors focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-teal-700 dark:focus:border-teal-400 focus:ring-1 focus:ring-teal-700 dark:focus:ring-teal-400';
+
+        const labelBase =
+          'block text-[12px] font-medium text-neutral-500 dark:text-neutral-400 mb-1.5';
+
+        const bmiTooltip =
+          bookingBmi && calculatedBmi
+            ? `Booking BMI ${bookingBmi.toFixed(1)} · Current BMI ${calculatedBmi.toFixed(1)} kg/m²`
+            : bookingBmi
+            ? `Booking BMI: ${bookingBmi.toFixed(1)} kg/m²`
+            : calculatedBmi
+            ? `Current BMI: ${calculatedBmi.toFixed(1)} kg/m²`
+            : 'Enter height and weight to calculate BMI';
+
+        return (
+          <div className="space-y-6 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+              <div>
+                <label htmlFor="patient-name" className={labelBase}>
+                  Patient name
+                </label>
+                <input
+                  id="patient-name"
+                  type="text"
+                  value={inputs.patientName || ''}
+                  onChange={(e) => updateField('patientName', e.target.value)}
+                  placeholder="Optional"
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="patient-mrn" className={labelBase}>
+                  MRN / ID
+                </label>
+                <input
+                  id="patient-mrn"
+                  type="text"
+                  value={inputs.patientId || ''}
+                  onChange={(e) => updateField('patientId', e.target.value)}
+                  placeholder="Optional"
+                  className={`${inputBase} tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="patient-age" className={labelBase}>
+                  Age
+                </label>
+                <div className="relative">
+                  <input
+                    id="patient-age"
+                    type="number"
+                    min="0"
+                    max="120"
+                    placeholder="—"
+                    value={inputs.age ?? ''}
+                    onChange={(e) => updateField('age', parseOptionalInt(e.target.value))}
+                    className={`${inputBase} pr-11 tabular-nums`}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    yrs
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="start-date" className={labelBase}>
+                  Start date
+                </label>
+                <input
+                  id="start-date"
+                  type="date"
+                  value={inputs.startDate || ''}
+                  onChange={(e) => updateField('startDate', e.target.value)}
+                  className={`${inputBase} tabular-nums`}
+                />
+              </div>
+            </div>
+
+            <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+              <div>
+                <label
+                  htmlFor="actual-weight"
+                  className={labelBase}
+                  title="Current gestational weight used for maximum single dose evaluation"
+                >
+                  Actual weight
+                </label>
+                <div className="relative">
+                  <input
+                    id="actual-weight"
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    placeholder="Gestational"
+                    value={inputs.weightKg ?? ''}
+                    onChange={(e) => updateField('weightKg', parseOptionalFloat(e.target.value))}
+                    className={`${inputBase} pr-10 tabular-nums font-medium`}
+                    required
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    kg
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="booking-weight"
+                  className={labelBase}
+                  title="Pre-pregnancy / booking weight used for Ganzoni iron deficit formula"
+                >
+                  Booking weight
+                </label>
+                <div className="relative">
+                  <input
+                    id="booking-weight"
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    placeholder="Pre-pregnancy"
+                    value={inputs.bookingWeightKg ?? ''}
+                    onChange={(e) => updateField('bookingWeightKg', parseOptionalFloat(e.target.value))}
+                    className={`${inputBase} pr-10 tabular-nums font-medium`}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    kg
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="patient-height" className={labelBase}>
+                  Height
+                </label>
+                <div className="relative">
+                  <input
+                    id="patient-height"
+                    type="number"
+                    step="1"
+                    min="30"
+                    placeholder="—"
+                    value={inputs.heightCm ?? ''}
+                    onChange={(e) => updateField('heightCm', parseOptionalFloat(e.target.value))}
+                    className={`${inputBase} pr-10 tabular-nums`}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    cm
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <span className={labelBase} title={bmiTooltip}>
+                  BMI
+                </span>
+                <div
+                  title={bmiTooltip}
+                  className="min-h-[44px] px-3 py-2 flex items-center justify-between rounded-xl bg-neutral-50/70 dark:bg-neutral-900/60 border border-neutral-200/70 dark:border-neutral-800/70 text-[14px] tabular-nums text-neutral-900 dark:text-neutral-100"
+                >
+                  {bookingBmi !== undefined && calculatedBmi !== undefined ? (
+                    <span className="font-medium truncate">
+                      {bookingBmi.toFixed(1)}{' '}
+                      <span className="text-neutral-400 dark:text-neutral-500 font-normal">/</span>{' '}
+                      {calculatedBmi.toFixed(1)}
+                    </span>
+                  ) : bookingBmi !== undefined ? (
+                    <span className="font-medium">{bookingBmi.toFixed(1)}</span>
+                  ) : calculatedBmi !== undefined ? (
+                    <span className="font-medium">{calculatedBmi.toFixed(1)}</span>
+                  ) : (
+                    <span className="text-neutral-400 dark:text-neutral-500">—</span>
+                  )}
+                  <span className="text-[12px] text-neutral-400 dark:text-neutral-500 ml-2 shrink-0">
+                    kg/m²
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="current-hb" className={labelBase}>
+                  Current Hb
+                </label>
+                <div className="relative">
+                  <input
+                    id="current-hb"
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    placeholder="—"
+                    value={inputs.currentHb ?? ''}
+                    onChange={(e) => updateField('currentHb', parseOptionalFloat(e.target.value))}
+                    className={`${inputBase} pr-12 tabular-nums font-medium`}
+                    required
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    g/dL
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="target-hb" className={labelBase}>
+                  Target Hb
+                </label>
+                <div className="relative">
+                  <input
+                    id="target-hb"
+                    type="number"
+                    step="0.1"
+                    min="1"
+                    placeholder="13.0"
+                    value={inputs.targetHb ?? ''}
+                    onChange={(e) => updateField('targetHb', parseOptionalFloat(e.target.value))}
+                    className={`${inputBase} pr-12 tabular-nums font-medium`}
+                    required
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                    g/dL
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function RegimenSelector({
+        mode,
+        onModeChange,
+        standardDoseMg,
+        onStandardDoseChange,
+        standardFreqPerWeek,
+        onStandardFreqChange,
+        settings,
+      }) {
+        const selectBase =
+          'w-full min-h-[44px] px-3 py-2 text-[14px] bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-900 dark:text-neutral-100 transition-colors focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-teal-700 dark:focus:border-teal-400 focus:ring-1 focus:ring-teal-700 dark:focus:ring-teal-400 cursor-pointer';
+
+        return (
+          <div className="space-y-3.5 w-full">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+                Prescribed regimen mode
+              </span>
+              <span className="text-[12px] text-neutral-400 dark:text-neutral-500">
+                {mode === 'max_dose' ? 'Once weekly' : `${standardDoseMg} mg · ${standardFreqPerWeek}×/wk`}
+              </span>
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-label="Prescribed regimen mode"
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-900"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'max_dose'}
+                onClick={() => onModeChange('max_dose')}
+                title="Shortest course · Strictly ≤ 1×/week · Tiered infusion 1.5–3.5 h"
+                className={`min-h-[44px] px-3 py-2 text-[13px] font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap truncate ${
+                  mode === 'max_dose'
+                    ? 'bg-white dark:bg-neutral-800 text-teal-700 dark:text-teal-300'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                }`}
+              >
+                Accelerated max-dose
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'standard'}
+                onClick={() => onModeChange('standard')}
+                title="Routine 100–200 mg doses · 1–3× per week · 15–30 min infusion"
+                className={`min-h-[44px] px-3 py-2 text-[13px] font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap truncate ${
+                  mode === 'standard'
+                    ? 'bg-white dark:bg-neutral-800 text-teal-700 dark:text-teal-300'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                }`}
+              >
+                Standard regimen
+              </button>
+            </div>
+
+            {mode === 'standard' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                <div>
+                  <label
+                    htmlFor="standard-dose"
+                    className="block text-[12px] font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Single dose
+                  </label>
+                  <select
+                    id="standard-dose"
+                    value={standardDoseMg}
+                    onChange={(e) => onStandardDoseChange(parseFloat(e.target.value))}
+                    className={selectBase}
+                  >
+                    <option value={settings.routineDoseMinMg}>
+                      {settings.routineDoseMinMg} mg (1 ampoule)
+                    </option>
+                    <option value={settings.routineDoseMaxMg}>
+                      {settings.routineDoseMaxMg} mg (2 ampoules)
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="standard-frequency"
+                    className="block text-[12px] font-medium text-neutral-500 dark:text-neutral-400 mb-1.5"
+                  >
+                    Frequency
+                  </label>
+                  <select
+                    id="standard-frequency"
+                    value={standardFreqPerWeek}
+                    onChange={(e) => onStandardFreqChange(parseInt(e.target.value, 10))}
+                    className={selectBase}
+                  >
+                    <option value={1}>1× / week</option>
+                    <option value={2}>2× / week</option>
+                    <option value={3}>3× / week</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      function CalculationSummary({ result, settings, onPrint }) {
+        const hasDeficit = result.totalIronDeficitMg > 0;
+        const hasWeight = result.ganzoniWeightKg > 0;
+        const hasMaxDose = result.maxSingleDoseMg > 0;
+        const hasSchedule = result.doses.length > 0;
+        const plannedAmpoules = result.plannedTotalMg / settings.ampouleSizeMg;
+
+        return (
+          <div className="bg-neutral-50 dark:bg-neutral-900/70 rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-6 w-full h-full">
+            <div className="space-y-6">
+              <div>
+                <span className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400 block">
+                  Total iron deficit
+                </span>
+                <div className="mt-1.5 flex items-baseline gap-2">
+                  <span className="text-[40px] sm:text-[46px] font-semibold tracking-tight leading-none tabular-nums text-neutral-900 dark:text-neutral-50">
+                    {hasDeficit ? Math.round(result.totalIronDeficitMg).toLocaleString() : '—'}
+                  </span>
+                  {hasDeficit && (
+                    <span className="text-[16px] font-normal text-neutral-500 dark:text-neutral-400">
+                      mg
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 text-[13px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                  {hasDeficit ? (
+                    <>
+                      {Math.round(result.plannedTotalMg).toLocaleString()} mg planned
+                      <span aria-hidden="true" className="mx-1.5">·</span>
+                      {plannedAmpoules % 1 === 0 ? plannedAmpoules.toFixed(0) : plannedAmpoules.toFixed(1)}{' '}
+                      ampoule{plannedAmpoules === 1 ? '' : 's'}
+                    </>
+                  ) : (
+                    'Enter weights and current Hb'
+                  )}
+                </p>
+              </div>
+
+              <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+              <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+                <div>
+                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400 block">
+                    Ganzoni weight
+                  </span>
+                  <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-100 leading-tight">
+                    {hasWeight ? (
+                      <>
+                        {result.ganzoniWeightKg.toFixed(1)}{' '}
+                        <span className="text-[13px] font-normal text-neutral-400 dark:text-neutral-500">
+                          kg
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-neutral-400 dark:text-neutral-500">—</span>
+                    )}
+                  </p>
+                  <span className="text-[12px] text-neutral-400 dark:text-neutral-500 block mt-0.5 truncate">
+                    {!hasWeight
+                      ? 'Booking wt'
+                      : result.bookingWeightKg
+                      ? result.isIbwUsed
+                        ? 'Booking IBW'
+                        : 'Booking wt'
+                      : result.isIbwUsed
+                      ? 'Devine IBW'
+                      : 'Actual wt'}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400 block">
+                    Max single dose
+                  </span>
+                  <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-100 leading-tight">
+                    {hasMaxDose ? (
+                      <>
+                        {Math.round(result.maxSingleDoseMg).toLocaleString()}{' '}
+                        <span className="text-[13px] font-normal text-neutral-400 dark:text-neutral-500">
+                          mg
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-neutral-400 dark:text-neutral-500">—</span>
+                    )}
+                  </p>
+                  <span className="text-[12px] text-neutral-400 dark:text-neutral-500 block mt-0.5 truncate">
+                    {!hasMaxDose
+                      ? 'Actual wt'
+                      : result.maxDoseWeightKg <= settings.weightThresholdKg
+                      ? `${settings.maxDoseRatePerKg} mg/kg`
+                      : `${settings.maxDoseCapMg} mg cap`}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400 block">
+                    Course duration
+                  </span>
+                  <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-100 leading-tight">
+                    {hasSchedule ? (
+                      <>
+                        {result.weeksTotal}{' '}
+                        <span className="text-[13px] font-normal text-neutral-400 dark:text-neutral-500">
+                          wk{result.weeksTotal > 1 ? 's' : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-neutral-400 dark:text-neutral-500">—</span>
+                    )}
+                  </p>
+                  <span className="text-[12px] text-neutral-400 dark:text-neutral-500 block mt-0.5">
+                    {hasSchedule
+                      ? `${result.doses.length} dose${result.doses.length === 1 ? '' : 's'}`
+                      : 'No doses yet'}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400 block">
+                    Iron stores
+                  </span>
+                  <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-100 leading-tight">
+                    {Math.round(result.ironStoresMg).toLocaleString()}{' '}
+                    <span className="text-[13px] font-normal text-neutral-400 dark:text-neutral-500">
+                      mg
+                    </span>
+                  </p>
+                  <span className="text-[12px] text-neutral-400 dark:text-neutral-500 block mt-0.5">
+                    Depot reserve
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onPrint}
+                className="w-full min-h-[48px] px-5 py-3 text-[14px] font-medium rounded-xl bg-teal-700 hover:bg-teal-800 active:scale-[0.99] text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950 transition-all cursor-pointer"
+              >
+                Print order sheet
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      function DetailedCalculationBreakdown({ result, settings, mode }) {
+        const isMaxMode = mode === 'max_dose';
+
+        return (
+          <div className="space-y-6 w-full">
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                  Ganzoni Iron Deficit Formula
+                </h3>
+                <span className="text-[12px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                  Factor {settings.ganzoniFactor}
+                </span>
+              </div>
+
+              <div className="bg-neutral-50 dark:bg-neutral-900/70 p-4 rounded-xl font-mono text-[13px] text-neutral-800 dark:text-neutral-200 leading-relaxed overflow-x-auto">
+                <code>
+                  Deficit = Booking Weight × (Target Hb − Current Hb) × {settings.ganzoniFactor} + Iron Stores
+                  <br />
+                  Deficit = {result.ganzoniWeightKg.toFixed(1)} kg{' '}
+                  {result.bookingWeightKg ? '(Booking Wt) ' : ''}× (
+                  {result.hbDeficit > 0 ? result.hbDeficit.toFixed(1) : '0.0'} g/dL) × {settings.ganzoniFactor} +{' '}
+                  {Math.round(result.ironStoresMg)} mg
+                  <br />
+                  <strong className="text-neutral-900 dark:text-neutral-50">
+                    Calculated Deficit = {Math.round(result.totalIronDeficitMg).toLocaleString()} mg elemental iron
+                  </strong>
+                </code>
+              </div>
+
+              <p className="text-[13px] text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                <span className="font-medium text-neutral-900 dark:text-neutral-200">Obstetric protocol:</span>{' '}
+                Booking (pre-pregnancy) weight is applied for the Ganzoni equation so gestational fluid expansion and fetal mass do not inflate maternal iron deficit.
+              </p>
+
+              {result.isIbwUsed && result.ibw && (
+                <p className="text-[13px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  <span className="font-medium">
+                    High BMI ({((result.bookingBmi ?? result.bmi) || 0).toFixed(1)} &gt; {settings.bmiThreshold}):
+                  </span>{' '}
+                  Dosing weight adjusted to Female Devine IBW of{' '}
+                  <strong className="tabular-nums">{result.ibw.toFixed(1)} kg</strong> to prevent overdosing.
+                </p>
+              )}
+            </div>
+
+            <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+            <div className="space-y-3">
+              <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                Iron Sucrose Single Dose Evaluation
+              </h3>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
+                <div className="bg-neutral-50 dark:bg-neutral-900/70 p-4 rounded-xl space-y-1.5">
+                  <span className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400 block">
+                    Maximum permissible single dose
+                  </span>
+                  <div className="tabular-nums text-neutral-800 dark:text-neutral-200">
+                    {result.maxDoseWeightKg <= 0 ? (
+                      <span className="text-neutral-400 dark:text-neutral-500">
+                        Enter actual gestational weight to evaluate ceiling
+                      </span>
+                    ) : result.maxDoseWeightKg <= settings.weightThresholdKg ? (
+                      <>
+                        {result.maxDoseWeightKg.toFixed(1)} kg (Current Wt) × {settings.maxDoseRatePerKg} mg/kg ={' '}
+                        <strong className="text-neutral-900 dark:text-neutral-50">
+                          {result.maxSingleDoseMg.toFixed(1)} mg
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        Current Weight ({result.maxDoseWeightKg.toFixed(1)} kg) &gt; {settings.weightThresholdKg} kg → Fixed Ceiling ={' '}
+                        <strong className="text-neutral-900 dark:text-neutral-50">{settings.maxDoseCapMg} mg</strong>
+                      </>
+                    )}
+                  </div>
+                  <span className="text-[12px] text-neutral-500 dark:text-neutral-400 block tabular-nums">
+                    Volume: {(result.maxSingleDoseMg / settings.concentrationMgPerMl).toFixed(1)} mL (
+                    {settings.concentrationMgPerMl} mg/mL)
+                  </span>
+                  <p className="text-[12px] text-neutral-500 dark:text-neutral-400 pt-0.5">
+                    Current gestational weight evaluates acute maternal circulatory volume tolerance.
+                  </p>
+                </div>
+
+                <div className="bg-neutral-50 dark:bg-neutral-900/70 p-4 rounded-xl space-y-1.5">
+                  <span className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400 block">
+                    Practical whole-ampoule units
+                  </span>
+                  <div className="tabular-nums text-neutral-800 dark:text-neutral-200">
+                    Max single dose:{' '}
+                    <strong className="text-neutral-900 dark:text-neutral-50">
+                      {result.practicalAmpouleMaxDoseMg} mg
+                    </strong>{' '}
+                    ({result.practicalAmpouleMaxDoseMg / settings.ampouleSizeMg} ampoules)
+                  </div>
+                  <div className="tabular-nums text-neutral-800 dark:text-neutral-200">
+                    Total deficit:{' '}
+                    <strong className="text-neutral-900 dark:text-neutral-50">
+                      {result.totalWholeAmpoules * settings.ampouleSizeMg} mg
+                    </strong>{' '}
+                    ({result.totalWholeAmpoules} ampoules)
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-[13px] text-neutral-500 dark:text-neutral-400 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                <span>
+                  Min administrations at max dose:{' '}
+                  <strong className="text-neutral-800 dark:text-neutral-200">
+                    {result.minMaxDoseVisitsExact}
+                  </strong>{' '}
+                  (exact) /{' '}
+                  <strong className="text-neutral-800 dark:text-neutral-200">
+                    {result.minMaxDoseVisitsAmpoules}
+                  </strong>{' '}
+                  (whole ampoules)
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Active regimen:{' '}
+                  <strong className="text-neutral-800 dark:text-neutral-200">
+                    {isMaxMode ? 'Accelerated Maximum-Dose (Once Weekly)' : 'Standard Routine Regimen'}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function ClinicalAlerts({ warnings }) {
+        if (!warnings || warnings.length === 0) return null;
+
+        return (
+          <div className="space-y-2.5">
+            {warnings.map((w) => {
+              let style =
+                'bg-neutral-50 dark:bg-neutral-900/70 border-neutral-200/80 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200';
+              let labelColor = 'text-neutral-500 dark:text-neutral-400';
+              let badge = 'Notice';
+
+              if (w.severity === 'critical') {
+                style =
+                  'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/60 text-rose-950 dark:text-rose-200';
+                labelColor = 'text-rose-700 dark:text-rose-400';
+                badge = 'Critical';
+              } else if (w.severity === 'warning') {
+                style =
+                  'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-900/60 text-amber-950 dark:text-amber-200';
+                labelColor = 'text-amber-700 dark:text-amber-400';
+                badge = 'Caution';
+              }
+
+              return (
+                <div key={w.id} className={`border rounded-xl p-3.5 text-[13px] ${style}`}>
+                  <div className="flex items-baseline gap-2 mb-0.5 flex-wrap">
+                    <span className={`text-[12px] font-semibold ${labelColor}`}>{badge}</span>
+                    <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">·</span>
+                    <span className="font-medium">{w.title}</span>
+                  </div>
+                  <p className="leading-relaxed opacity-85">{w.description}</p>
+                </div>
+              );
+            })}
+          </div>
+        );
+      }
+
+      function AdvancedParameters({
+        inputs,
+        onChange,
+        calculatedIbw,
+        isIbwUsed,
+        autoStores,
+        rounding,
+        onRoundingChange,
+        onCopyEhr,
+        isCopied,
+        onOpenGuide,
+        onOpenSettings,
+        onReset,
+      }) {
+        const updateField = (field, value) => {
+          onChange({
+            ...inputs,
+            isObstetric: true,
+            sex: 'female',
+            [field]: value,
+          });
+        };
+
+        const heightInches = inputs.heightCm && inputs.heightCm > 0 ? inputs.heightCm / 2.54 : undefined;
+        const feet = heightInches ? Math.floor(heightInches / 12) : undefined;
+        const inchesRem = heightInches ? Math.round(heightInches % 12) : undefined;
+        const inchesOver60 = heightInches ? heightInches - 60 : undefined;
+
+        const inputBase =
+          'w-full min-h-[44px] px-3 py-2 text-[14px] bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 dark:placeholder-neutral-500 transition-colors focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-teal-700 dark:focus:border-teal-400 focus:ring-1 focus:ring-teal-700 dark:focus:ring-teal-400';
+
+        const labelBase =
+          'block text-[12px] font-medium text-neutral-500 dark:text-neutral-400 mb-1.5';
+
+        const secondaryBtn =
+          'inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100/80 dark:bg-neutral-900 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0';
+
+        return (
+          <div className="space-y-8 w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <span className="text-[13px] text-neutral-500 dark:text-neutral-400">
+                Obstetric anaemia protocol · Female Devine IBW baseline (45.5 kg)
+              </span>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button type="button" onClick={onCopyEhr} className={secondaryBtn}>
+                  {isCopied ? 'Copied note' : 'Copy EHR note'}
+                </button>
+                <button type="button" onClick={onOpenGuide} className={secondaryBtn}>
+                  Monograph &amp; safety
+                </button>
+                <button type="button" onClick={onOpenSettings} className={secondaryBtn}>
+                  Protocol settings
+                </button>
+                <button type="button" onClick={onReset} className={secondaryBtn}>
+                  Clear all
+                </button>
+              </div>
+            </div>
+
+            <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
+                  Additional parameters
+                </h2>
+                {inputs.heightCm && calculatedIbw ? (
+                  <p className="text-[12px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                    {feet}′ {inchesRem}″ ({heightInches.toFixed(1)} in
+                    {inchesOver60 !== undefined
+                      ? `, ${inchesOver60 >= 0 ? `+${inchesOver60.toFixed(1)}` : inchesOver60.toFixed(1)}″ vs 5ft`
+                      : ''}
+                    ) · Female Devine IBW:{' '}
+                    <strong className="text-neutral-800 dark:text-neutral-200">
+                      {calculatedIbw.toFixed(1)} kg
+                    </strong>
+                    {isIbwUsed ? ' (applied for BMI > 30)' : ''}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5">
+                <div>
+                  <div className="flex items-baseline justify-between mb-1.5">
+                    <label
+                      htmlFor="iron-stores"
+                      className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400"
+                    >
+                      Iron stores
+                    </label>
+                    <span className="text-[11px] text-neutral-400 dark:text-neutral-500 tabular-nums">
+                      Auto {autoStores.toFixed(0)} mg
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="iron-stores"
+                      type="number"
+                      step="10"
+                      min="0"
+                      placeholder={`Auto (${autoStores.toFixed(0)})`}
+                      value={inputs.ironStores !== undefined ? inputs.ironStores : ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateField('ironStores', val === '' ? undefined : parseFloat(val));
+                      }}
+                      className={`${inputBase} pr-10 tabular-nums`}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                      mg
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="patient-ferritin" className={labelBase}>
+                    Ferritin
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="patient-ferritin"
+                      type="number"
+                      step="any"
+                      placeholder="Optional"
+                      value={inputs.ferritin !== undefined ? inputs.ferritin : ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateField('ferritin', val === '' ? undefined : parseFloat(val));
+                      }}
+                      className={`${inputBase} pr-12 tabular-nums`}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                      µg/L
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="patient-tsat" className={labelBase}>
+                    TSAT
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="patient-tsat"
+                      type="number"
+                      step="any"
+                      placeholder="Optional"
+                      value={inputs.tsat !== undefined ? inputs.tsat : ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateField('tsat', val === '' ? undefined : parseFloat(val));
+                      }}
+                      className={`${inputBase} pr-8 tabular-nums`}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-neutral-400 dark:text-neutral-500">
+                      %
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="dose-rounding" className={labelBase}>
+                    Dose rounding
+                  </label>
+                  <select
+                    id="dose-rounding"
+                    value={rounding}
+                    onChange={(e) => onRoundingChange(e.target.value)}
+                    className={`${inputBase} cursor-pointer`}
+                  >
+                    <option value="amp">Whole ampoules (100 mg)</option>
+                    <option value="0">No rounding (exact)</option>
+                    <option value="20">Nearest 20 mg (1 mL)</option>
+                    <option value="50">Nearest 50 mg (2.5 mL)</option>
+                    <option value="100">Nearest 100 mg (5 mL)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function ScheduleTable({
+        result,
+        settings,
+        mode,
+        standardDoseMg,
+        standardFreqPerWeek,
+        onRegimenSelect,
+        onDoseChange,
+        onDeleteSession,
+        onResetDoses,
+        onAddSession,
+        confirmed,
+        onConfirmChange,
+        onPrint,
+      }) {
+        const [sessionToDelete, setSessionToDelete] = useState(null);
+
+        const isMaxMode = mode === 'max_dose';
+        const highDoseCount = result.doses.filter((d) => d > settings.routineDoseMaxMg).length;
+        const totVolumeMl = result.plannedTotalMg / settings.concentrationMgPerMl;
+        const totAmpoules = result.plannedTotalMg / settings.ampouleSizeMg;
+
+        const currentRegimenKey = isMaxMode
+          ? 'max_dose'
+          : `std_${standardDoseMg}_${standardFreqPerWeek}`;
+
+        const handleRegimenDropdownChange = (key) => {
+          if (key === 'max_dose') onRegimenSelect('max_dose', 200, 1);
+          else if (key === 'std_200_2') onRegimenSelect('standard', 200, 2);
+          else if (key === 'std_200_3') onRegimenSelect('standard', 200, 3);
+          else if (key === 'std_200_1') onRegimenSelect('standard', 200, 1);
+          else if (key === 'std_100_2') onRegimenSelect('standard', 100, 2);
+          else if (key === 'std_100_3') onRegimenSelect('standard', 100, 3);
+          else if (key === 'std_100_1') onRegimenSelect('standard', 100, 1);
+        };
+
+        return (
+          <div id="schedule" className="space-y-5 w-full max-w-full">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
+                    Administration schedule
+                  </h2>
+                  {result.isCustomDoses && (
+                    <span className="text-[12px] text-teal-700 dark:text-teal-400 font-medium">
+                      Customized
+                    </span>
+                  )}
+                </div>
+                <p className="text-[13px] text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
+                  {result.weeksTotal} week{result.weeksTotal > 1 ? 's' : ''} · {result.doses.length} session
+                  {result.doses.length > 1 ? 's' : ''}
+                  {isMaxMode && highDoseCount > 0
+                    ? ` · ${highDoseCount} high-dose (> ${settings.routineDoseMaxMg} mg)`
+                    : ''}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  id="regimen-dropdown-select"
+                  aria-label="Schedule regimen"
+                  value={currentRegimenKey}
+                  onChange={(e) => handleRegimenDropdownChange(e.target.value)}
+                  className="min-h-[44px] text-[13px] border border-neutral-200 dark:border-neutral-800 rounded-xl bg-neutral-50 dark:bg-neutral-900 px-3 py-2 text-neutral-900 dark:text-neutral-100 focus:outline-none focus:border-teal-700 dark:focus:border-teal-400 cursor-pointer"
+                >
+                  <option value="max_dose">
+                    Accelerated max-dose (≤ 1×/wk, up to {Math.round(result.maxSingleDoseMg)} mg)
+                  </option>
+                  <option value="std_200_2">Standard 200 mg · 2× weekly</option>
+                  <option value="std_200_3">Standard 200 mg · 3× weekly</option>
+                  <option value="std_200_1">Standard 200 mg · 1× weekly</option>
+                  <option value="std_100_2">Standard 100 mg · 2× weekly</option>
+                  <option value="std_100_3">Standard 100 mg · 3× weekly</option>
+                  <option value="std_100_1">Standard 100 mg · 1× weekly</option>
+                </select>
+
+                {result.isCustomDoses && (
+                  <button
+                    type="button"
+                    onClick={onResetDoses}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 text-[13px] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-neutral-100 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer shrink-0"
+                    title="Reset doses back to standard regimen"
+                  >
+                    <IconRotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">
+              {isMaxMode
+                ? `Once-weekly ceiling (${Math.round(result.maxSingleDoseMg)} mg max). Doses > 200 mg require tiered infusion in 0.9% NaCl (300 mg ≥ 1.5 h, 400 mg ≥ 2.5 h, 500 mg ≥ 3.5 h). `
+                : `Standard ${standardDoseMg} mg (${standardFreqPerWeek}×/wk). `}
+              Adjust any dose to cascade subsequent sessions.
+            </p>
+
+            <div className="overflow-x-auto border-y border-neutral-200/80 dark:border-neutral-800/80 w-full max-w-full">
+              <table className="w-full text-left text-[13px] border-collapse min-w-[660px]">
+                <thead>
+                  <tr className="text-neutral-500 dark:text-neutral-400 border-b border-neutral-200/80 dark:border-neutral-800/80 text-[12px]">
+                    <th className="py-3 pr-3 font-medium">Week</th>
+                    <th className="py-3 px-2.5 font-medium">Session</th>
+                    <th className="py-3 px-2.5 font-medium">Date</th>
+                    <th className="py-3 px-2.5 text-right font-medium">Dose</th>
+                    <th className="py-3 px-2.5 text-right font-medium">Ampoules</th>
+                    <th className="py-3 px-2.5 text-right font-medium">Volume</th>
+                    <th className="py-3 px-2.5 font-medium">0.9% NaCl</th>
+                    <th className="py-3 px-2.5 font-medium">Infusion</th>
+                    <th className="py-3 px-2.5 text-right font-medium">Cumulative</th>
+                    <th className="py-3 pl-2 text-center font-medium w-11">
+                      <span className="sr-only">Delete</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900 tabular-nums">
+                  {result.allAdministrations.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={10}
+                        className="py-6 text-center text-[13px] text-neutral-400 dark:text-neutral-500 font-sans"
+                      >
+                        Enter patient weight and current Hb to generate the administration schedule.
+                      </td>
+                    </tr>
+                  ) : (
+                    result.allAdministrations.map((admin, index) => (
+                      <tr
+                        key={admin.adminNumber}
+                        className={`transition-colors ${
+                          admin.exceedsMaxSingleDose
+                            ? 'bg-rose-50/50 dark:bg-rose-950/25 text-rose-900 dark:text-rose-200'
+                            : admin.isCustomAdjusted
+                            ? 'bg-teal-50/40 dark:bg-teal-950/20 text-neutral-900 dark:text-neutral-100'
+                            : 'hover:bg-neutral-50/70 dark:hover:bg-neutral-900/50 text-neutral-800 dark:text-neutral-200'
+                        }`}
+                      >
+                        <td className="py-2.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">
+                          Wk {admin.weekNumber}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-neutral-500 dark:text-neutral-400">
+                          #{admin.adminNumber}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                          {admin.dateStr || `Day ${(admin.adminNumber - 1) * 7}`}
+                        </td>
+
+                        <td className="py-2 px-2.5 text-right">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const step = admin.doseMg > 200 ? 100 : 50;
+                                onDoseChange(index, Math.max(0, admin.doseMg - step));
+                              }}
+                              disabled={admin.doseMg <= 0}
+                              className="w-8 h-8 flex items-center justify-center text-[14px] font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-neutral-100 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-30 rounded-lg cursor-pointer transition-colors"
+                              title="Decrease dose"
+                              aria-label={`Decrease dose for administration ${admin.adminNumber}`}
+                            >
+                              −
+                            </button>
+                            <div className="inline-flex items-center">
+                              <input
+                                type="number"
+                                min={0}
+                                max={1000}
+                                step={50}
+                                value={admin.doseMg}
+                                onChange={(e) => {
+                                  const val = parseFloat(e.target.value);
+                                  if (!isNaN(val)) {
+                                    onDoseChange(index, val);
+                                  }
+                                }}
+                                className={`w-16 h-8 px-1.5 text-right text-[13px] tabular-nums font-medium rounded-lg border transition-colors focus:outline-none ${
+                                  admin.exceedsMaxSingleDose
+                                    ? 'border-rose-400 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200'
+                                    : admin.isCustomAdjusted
+                                    ? 'border-teal-700 dark:border-teal-400 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100'
+                                    : 'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100'
+                                }`}
+                                aria-label={`Dose for administration ${admin.adminNumber} in milligrams`}
+                              />
+                              <span className="text-[12px] text-neutral-400 dark:text-neutral-500 ml-1">mg</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const step = admin.doseMg >= 200 ? 100 : 50;
+                                onDoseChange(index, admin.doseMg + step);
+                              }}
+                              className="w-8 h-8 flex items-center justify-center text-[14px] font-medium text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-neutral-100 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg cursor-pointer transition-colors"
+                              title="Increase dose"
+                              aria-label={`Increase dose for administration ${admin.adminNumber}`}
+                            >
+                              +
+                            </button>
+                          </div>
+                          {admin.exceedsMaxSingleDose && (
+                            <span className="block text-[11px] text-rose-600 dark:text-rose-400 text-right mt-0.5">
+                              &gt; {Math.round(result.maxSingleDoseMg)} mg max
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-2.5 px-2.5 text-right text-neutral-700 dark:text-neutral-300">
+                          {admin.ampoules.toFixed(1)}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                          {admin.volumeMl.toFixed(1)} mL
+                        </td>
+                        <td className="py-2.5 px-2.5 text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                          {admin.diluentSalineMl} mL
+                        </td>
+                        <td className="py-2.5 px-2.5 text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
+                          <span
+                            className={
+                              admin.doseMg > settings.routineDoseMaxMg
+                                ? 'font-medium text-teal-700 dark:text-teal-400'
+                                : ''
+                            }
+                          >
+                            {admin.infusionDurationFormatted ||
+                              (admin.doseMg <= 100
+                                ? '≥ 15 min'
+                                : admin.doseMg <= 200
+                                ? '≥ 30 min'
+                                : admin.doseMg <= 300
+                                ? '≥ 1.5 h'
+                                : admin.doseMg <= 400
+                                ? '≥ 2.5 h'
+                                : '≥ 3.5 h')}
+                          </span>
+                          {admin.doseMg > settings.routineDoseMaxMg && (
+                            <span className="block text-[11px] text-neutral-400 dark:text-neutral-500">
+                              max 1×/wk
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right text-neutral-900 dark:text-neutral-100 font-medium whitespace-nowrap">
+                          {Math.round(admin.cumulativeMg).toLocaleString()} mg
+                        </td>
+
+                        <td className="py-2.5 pl-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSessionToDelete({
+                                index,
+                                adminNumber: admin.adminNumber,
+                                doseMg: admin.doseMg,
+                              })
+                            }
+                            disabled={result.allAdministrations.length <= 1}
+                            className="w-8 h-8 inline-flex items-center justify-center text-neutral-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer"
+                            title={
+                              result.allAdministrations.length <= 1
+                                ? 'Cannot delete the only remaining session'
+                                : `Delete session #${admin.adminNumber}`
+                            }
+                            aria-label={`Delete session #${admin.adminNumber}`}
+                          >
+                            <IconTrash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr className="text-neutral-900 dark:text-neutral-100 border-t border-neutral-200/80 dark:border-neutral-800/80 tabular-nums">
+                    <td className="py-3 pr-3" colSpan={3}>
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold">Total planned</span>
+                        {onAddSession && (
+                          <button
+                            type="button"
+                            onClick={onAddSession}
+                            className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 text-[12px] font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-lg transition-colors cursor-pointer"
+                            title="Add an additional administration visit"
+                          >
+                            <IconPlus className="w-3.5 h-3.5" />
+                            <span>Add session</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-semibold whitespace-nowrap">
+                      {Math.round(result.plannedTotalMg).toLocaleString()} mg
+                    </td>
+                    <td className="py-3 px-2.5 text-right text-neutral-600 dark:text-neutral-400">
+                      {totAmpoules.toFixed(1)}
+                    </td>
+                    <td className="py-3 px-2.5 text-right text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                      {totVolumeMl.toFixed(1)} mL
+                    </td>
+                    <td className="py-3 px-2.5 text-neutral-500 dark:text-neutral-400 text-[12px]" colSpan={2}>
+                      0.9% NaCl only
+                    </td>
+                    <td className="py-3 px-2.5 text-right font-medium whitespace-nowrap">
+                      {result.totalIronDeficitMg > 0
+                        ? `${Math.round((result.plannedTotalMg / result.totalIronDeficitMg) * 100)}%`
+                        : '100%'}
+                    </td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            {Math.abs(result.differenceMg) > 0.05 && (
+              <p className="text-[13px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                Target deficit {Math.round(result.totalIronDeficitMg)} mg · Planned{' '}
+                {Math.round(result.plannedTotalMg)} mg (Variance: {result.differenceMg > 0 ? '+' : ''}
+                {result.differenceMg.toFixed(1)} mg)
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+              <label className="flex items-start gap-3 cursor-pointer min-h-[44px] py-1">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => onConfirmChange(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 accent-teal-700 dark:accent-teal-400 rounded cursor-pointer shrink-0"
+                />
+                <span className="text-[13px] text-neutral-600 dark:text-neutral-400 leading-snug">
+                  <strong className="font-medium text-neutral-900 dark:text-neutral-100">
+                    Clinician verification:
+                  </strong>{' '}
+                  Schedule aligns with prescribing guidelines and local hospital protocols.
+                </span>
+              </label>
+
+              {onPrint && (
+                <button
+                  type="button"
+                  onClick={onPrint}
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer shrink-0"
+                >
+                  Preview order sheet
+                </button>
+              )}
+            </div>
+
+            {sessionToDelete && (
+              <ConfirmDialog
+                isOpen={Boolean(sessionToDelete)}
+                onClose={() => setSessionToDelete(null)}
+                onConfirm={() => onDeleteSession(sessionToDelete.index)}
+                title={`Delete Session #${sessionToDelete.adminNumber}?`}
+                message={`Remove Session #${sessionToDelete.adminNumber} (${sessionToDelete.doseMg} mg) from the planned administration schedule?`}
+                confirmLabel="Delete Session"
+                cancelLabel="Keep Session"
+                tone="danger"
+              />
+            )}
+          </div>
+        );
+      }
+
+      function RegimenComparison({ inputs, settings, currentResult }) {
+        const maxDosePlan = calculateIronSucroseRegimen(inputs, settings, 'max_dose', 200, 1, 'amp');
+        const std200Plan = calculateIronSucroseRegimen(inputs, settings, 'standard', 200, 2, 'amp');
+        const std100Plan = calculateIronSucroseRegimen(inputs, settings, 'standard', 100, 3, 'amp');
+        const maxInfusion = getInfusionDetails(
+          maxDosePlan.practicalAmpouleMaxDoseMg,
+          settings.maxDoseInfusionHours
+        );
+
+        const plans = [
+          {
+            title: 'Accelerated max-dose',
+            tag: 'Fewest visits',
+            subtitle: `Up to ${Math.round(maxDosePlan.practicalAmpouleMaxDoseMg)} mg · 1×/wk`,
+            course: `${maxDosePlan.weeksTotal} wk${maxDosePlan.weeksTotal > 1 ? 's' : ''}`,
+            visits: `${maxDosePlan.doses.length} visit${maxDosePlan.doses.length > 1 ? 's' : ''}`,
+            perSession: `${Math.round(maxDosePlan.practicalAmpouleMaxDoseMg)} mg`,
+            infusion: `${maxInfusion.durationFormatted} in ${maxInfusion.salineMl} mL`,
+            note: 'Requires monitoring for prolonged infusion.',
+            accent: true,
+          },
+          {
+            title: 'Standard 200 mg',
+            tag: 'Day-care standard',
+            subtitle: '200 mg · 2×/wk',
+            course: `${std200Plan.weeksTotal} wk${std200Plan.weeksTotal > 1 ? 's' : ''}`,
+            visits: `${std200Plan.doses.length} visit${std200Plan.doses.length > 1 ? 's' : ''}`,
+            perSession: '200 mg',
+            infusion: '≥ 30 min in 100 mL',
+            note: 'Standard ambulatory outpatient infusion.',
+            accent: false,
+          },
+          {
+            title: 'Standard 100 mg',
+            tag: 'Low dose',
+            subtitle: '100 mg · 3×/wk',
+            course: `${std100Plan.weeksTotal} wk${std100Plan.weeksTotal > 1 ? 's' : ''}`,
+            visits: `${std100Plan.doses.length} visit${std100Plan.doses.length > 1 ? 's' : ''}`,
+            perSession: '100 mg',
+            infusion: '≥ 15 min in 100 mL',
+            note: 'Lower single-dose option for gradual repletion.',
+            accent: false,
+          },
+        ];
+
+        return (
+          <div id="comparison" className="space-y-4 w-full">
+            <div className="flex items-baseline justify-between gap-2 flex-wrap">
+              <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
+                Regimen comparison
+              </h2>
+              <span className="text-[12px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+                Deficit {Math.round(currentResult.totalIronDeficitMg).toLocaleString()} mg
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {plans.map((plan) => (
+                <div
+                  key={plan.title}
+                  className="rounded-xl p-4 bg-neutral-50 dark:bg-neutral-900/70 flex flex-col justify-between space-y-4"
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                        {plan.title}
+                      </h3>
+                      <span
+                        className={`text-[12px] font-medium ${
+                          plan.accent
+                            ? 'text-teal-700 dark:text-teal-400'
+                            : 'text-neutral-500 dark:text-neutral-400'
+                        }`}
+                      >
+                        {plan.tag}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-neutral-500 dark:text-neutral-400 mt-0.5 mb-3.5">
+                      {plan.subtitle}
+                    </p>
+
+                    <dl className="text-[13px] space-y-2 tabular-nums">
+                      <div className="flex justify-between border-b border-neutral-200/70 dark:border-neutral-800/80 pb-1.5">
+                        <dt className="text-neutral-500 dark:text-neutral-400">Course</dt>
+                        <dd className="font-medium text-neutral-900 dark:text-neutral-100">{plan.course}</dd>
+                      </div>
+                      <div className="flex justify-between border-b border-neutral-200/70 dark:border-neutral-800/80 pb-1.5">
+                        <dt className="text-neutral-500 dark:text-neutral-400">Visits</dt>
+                        <dd className="font-medium text-neutral-900 dark:text-neutral-100">{plan.visits}</dd>
+                      </div>
+                      <div className="flex justify-between border-b border-neutral-200/70 dark:border-neutral-800/80 pb-1.5">
+                        <dt className="text-neutral-500 dark:text-neutral-400">Per session</dt>
+                        <dd className="font-medium text-neutral-900 dark:text-neutral-100">{plan.perSession}</dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt className="text-neutral-500 dark:text-neutral-400">Infusion</dt>
+                        <dd className="text-neutral-800 dark:text-neutral-200 text-right">{plan.infusion}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <p className="pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800/80 text-[12px] text-neutral-500 dark:text-neutral-400">
+                    {plan.note}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
+      function DilutionGuideModal({ isOpen, onClose }) {
+        return (
+          <ModalDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Iron Sucrose Infusion Monograph"
+            subtitle="Administration guidelines, diluent compatibility, and resuscitation readiness"
+            maxWidth="min(90vw, 720px)"
+            footer={
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] px-4 py-2 text-[13px] font-medium text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950 rounded-xl transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            }
+          >
+            <div className="space-y-6 text-[13px] text-neutral-700 dark:text-neutral-300 leading-relaxed">
+              <div className="bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 rounded-xl p-4 text-rose-950 dark:text-rose-200">
+                <strong className="block font-semibold mb-1">Strict Diluent Compatibility Rule</strong>
+                Iron sucrose must <strong>ONLY be diluted in sterile 0.9% m/V Sodium Chloride (saline) solution</strong>.
+                Dilution in Glucose / Dextrose (5%) or sterile water is <strong>STRICTLY PROHIBITED</strong> due to risk of colloidal destabilization and toxic precipitation. Never mix with other medicinal products.
+              </div>
+
+              <div className="space-y-2.5">
+                <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                  Dilution &amp; Minimum Infusion Times (0.9% NaCl)
+                </h3>
+                <div className="overflow-x-auto border-y border-neutral-200/80 dark:border-neutral-800/80">
+                  <table className="w-full text-left text-[13px] tabular-nums">
+                    <thead>
+                      <tr className="text-neutral-500 dark:text-neutral-400 font-medium border-b border-neutral-200/80 dark:border-neutral-800/80 text-[12px]">
+                        <th className="py-2.5 pr-3">Dose</th>
+                        <th className="py-2.5 px-3">Ampoules</th>
+                        <th className="py-2.5 px-3">0.9% NaCl</th>
+                        <th className="py-2.5 px-3">Max Conc.</th>
+                        <th className="py-2.5 pl-3">Min Duration</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-100 dark:divide-neutral-900">
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">100 mg (5 mL)</td>
+                        <td className="py-2.5 px-3">1 amp</td>
+                        <td className="py-2.5 px-3">100 mL</td>
+                        <td className="py-2.5 px-3">1.0 mg/mL</td>
+                        <td className="py-2.5 pl-3 font-medium text-neutral-900 dark:text-neutral-100">≥ 15 minutes</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">200 mg (10 mL)</td>
+                        <td className="py-2.5 px-3">2 amp</td>
+                        <td className="py-2.5 px-3">100 mL</td>
+                        <td className="py-2.5 px-3">2.0 mg/mL</td>
+                        <td className="py-2.5 pl-3 font-medium text-neutral-900 dark:text-neutral-100">≥ 30 minutes</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">300 mg (15 mL)</td>
+                        <td className="py-2.5 px-3">3 amp</td>
+                        <td className="py-2.5 px-3">250 mL</td>
+                        <td className="py-2.5 px-3">1.2 mg/mL</td>
+                        <td className="py-2.5 pl-3 font-medium text-neutral-900 dark:text-neutral-100">≥ 1.5 hours (90 min)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">400 mg (20 mL)</td>
+                        <td className="py-2.5 px-3">4 amp</td>
+                        <td className="py-2.5 px-3">400 mL</td>
+                        <td className="py-2.5 px-3">1.0 mg/mL</td>
+                        <td className="py-2.5 pl-3 font-medium text-neutral-900 dark:text-neutral-100">≥ 2.5 hours (150 min)</td>
+                      </tr>
+                      <tr className="bg-teal-50/50 dark:bg-teal-950/30">
+                        <td className="py-2.5 pr-3 font-semibold text-neutral-900 dark:text-neutral-100">500 mg (25 mL) [Max]</td>
+                        <td className="py-2.5 px-3 font-medium">5 amp</td>
+                        <td className="py-2.5 px-3">500 mL</td>
+                        <td className="py-2.5 px-3">1.0 mg/mL</td>
+                        <td className="py-2.5 pl-3 font-semibold text-neutral-900 dark:text-neutral-100">≥ 3.5 hours (210 min)</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                  Clinical Administration Rules
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="bg-neutral-50 dark:bg-neutral-900/70 p-4 rounded-xl space-y-1">
+                    <strong className="block text-neutral-900 dark:text-neutral-100 font-semibold">
+                      Slow IV Push (≤ 200 mg alternative)
+                    </strong>
+                    <p className="text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                      Undiluted iron sucrose may be administered by slow IV push at a rate not exceeding{' '}
+                      <strong>1 mL (20 mg iron) per minute</strong> (e.g., 5 mL ampoule over at least 5 minutes; 200 mg over at least 10 minutes). Flush cannula with 0.9% NaCl afterwards.
+                    </p>
+                  </div>
+
+                  <div className="bg-neutral-50 dark:bg-neutral-900/70 p-4 rounded-xl space-y-1">
+                    <strong className="block text-neutral-900 dark:text-neutral-100 font-semibold">
+                      Maximum-Dose Ceiling (SmPC)
+                    </strong>
+                    <p className="text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                      Single doses &gt; 200 mg up to 500 mg (or 7 mg/kg) must{' '}
+                      <strong>NEVER be administered more than once per week</strong> and must be given by tiered IV infusion: <strong>300 mg over ≥ 1.5 h</strong>, <strong>400 mg over ≥ 2.5 h</strong>, and <strong>500 mg over ≥ 3.5 h</strong> in 0.9% NaCl.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 rounded-xl p-4 space-y-2 text-amber-950 dark:text-amber-200">
+                <div className="font-semibold">
+                  Resuscitation Preparedness &amp; Hypersensitivity Monitoring
+                </div>
+                <ul className="list-disc pl-4 space-y-1 opacity-90">
+                  <li>
+                    <strong>Immediate Resuscitation Equipment:</strong> Parenteral iron may precipitate hypersensitivity reactions. Maintain immediate access to 1:1000 adrenaline, IV fluids, and airway resuscitation equipment.
+                  </li>
+                  <li>
+                    <strong>Post-Infusion Observation:</strong> Monitor patient vital signs and observe for <strong>at least 30 minutes</strong> post completion.
+                  </li>
+                  <li>
+                    <strong>Extravasation Avoidance:</strong> Verify IV cannula patency before initiating infusion. Halt immediately if paravenous extravasation occurs.
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </ModalDialog>
+        );
+      }
+
+      function ProtocolSettingsModal({ isOpen, onClose, settings, onChange }) {
+        const updateSetting = (key, value) => {
+          onChange({ ...settings, [key]: value });
+        };
+
+        const handleReset = () => {
+          onChange({ ...DEFAULT_PROTOCOL_SETTINGS });
+        };
+
+        const inputBase =
+          'w-full min-h-[44px] px-3 py-2 text-[14px] tabular-nums bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-900 dark:text-neutral-100 focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-teal-700 dark:focus:border-teal-400 focus:ring-1 focus:ring-teal-700 dark:focus:ring-teal-400';
+
+        const labelBase =
+          'block text-[12px] font-medium text-neutral-500 dark:text-neutral-400 mb-1.5';
+
+        return (
+          <ModalDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Protocol Settings"
+            subtitle="Parameters according to hospital formulary or product monograph"
+            maxWidth="min(90vw, 660px)"
+            footer={
+              <div className="w-full flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="min-h-[44px] px-3.5 py-2 text-[13px] font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                >
+                  Reset defaults
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[44px] px-4 py-2 text-[13px] font-medium text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950 rounded-xl transition-colors cursor-pointer"
+                >
+                  Save &amp; close
+                </button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelBase}>Default Target Hb (g/dL)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={settings.defaultTargetHb}
+                  onChange={(e) => updateSetting('defaultTargetHb', parseFloat(e.target.value) || 13)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Ganzoni Factor</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={settings.ganzoniFactor}
+                  onChange={(e) => updateSetting('ganzoniFactor', parseFloat(e.target.value) || 2.4)}
+                  className={inputBase}
+                />
+                <span className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-1 block">
+                  Standard 2.4
+                </span>
+              </div>
+
+              <div>
+                <label className={labelBase}>Adult Iron Stores (mg)</label>
+                <input
+                  type="number"
+                  step="50"
+                  value={settings.adultStores}
+                  onChange={(e) => updateSetting('adultStores', parseInt(e.target.value, 10) || 500)}
+                  className={inputBase}
+                />
+                <span className="text-[11px] text-neutral-400 dark:text-neutral-500 mt-1 block">
+                  Standard 500 mg reserve
+                </span>
+              </div>
+
+              <div>
+                <label className={labelBase}>Paediatric Stores Rate (mg/kg)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={settings.paediatricStoresRate}
+                  onChange={(e) => updateSetting('paediatricStoresRate', parseFloat(e.target.value) || 15)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Stores Cutoff Weight (kg)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={settings.paediatricCutoffKg}
+                  onChange={(e) => updateSetting('paediatricCutoffKg', parseFloat(e.target.value) || 35)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>IBW Trigger Threshold (BMI kg/m²)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={settings.bmiThreshold}
+                  onChange={(e) => updateSetting('bmiThreshold', parseFloat(e.target.value) || 30)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Ampoule Size (mg iron)</label>
+                <input
+                  type="number"
+                  step="10"
+                  value={settings.ampouleSizeMg}
+                  onChange={(e) => updateSetting('ampouleSizeMg', parseFloat(e.target.value) || 100)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Concentration (mg/mL)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={settings.concentrationMgPerMl}
+                  onChange={(e) => updateSetting('concentrationMgPerMl', parseFloat(e.target.value) || 20)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Weight Threshold for Max Dose (kg)</label>
+                <input
+                  type="number"
+                  step="1"
+                  value={settings.weightThresholdKg}
+                  onChange={(e) => updateSetting('weightThresholdKg', parseFloat(e.target.value) || 70)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Max Dose Rate ≤ Threshold (mg/kg)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={settings.maxDoseRatePerKg}
+                  onChange={(e) => updateSetting('maxDoseRatePerKg', parseFloat(e.target.value) || 7)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Max Dose Fixed Cap (mg)</label>
+                <input
+                  type="number"
+                  step="50"
+                  value={settings.maxDoseCapMg}
+                  onChange={(e) => updateSetting('maxDoseCapMg', parseFloat(e.target.value) || 500)}
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <label className={labelBase}>Max-Dose Min Duration (hours)</label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={settings.maxDoseInfusionHours}
+                  onChange={(e) => updateSetting('maxDoseInfusionHours', parseFloat(e.target.value) || 3.5)}
+                  className={inputBase}
+                />
+              </div>
+            </div>
+          </ModalDialog>
+        );
+      }
+
+      function PrintOrderSheet({ inputs, result, settings, mode, confirmed, forScreenPreview = false }) {
+        const isMaxMode = mode === 'max_dose';
+        const currentDate = new Date().toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+
+        const containerClasses = forScreenPreview
+          ? 'p-6 sm:p-8 max-w-4xl mx-auto bg-white text-slate-900 font-sans text-xs leading-normal shadow-sm border border-slate-200 rounded-lg'
+          : 'hidden print:block order-sheet-print w-full max-w-none bg-white text-black font-sans text-[10px] leading-tight p-0 m-0';
+
+        return (
+          <div className={containerClasses}>
+            <div className="border-b-2 border-black pb-2 mb-2.5 flex justify-between items-start print-avoid-break">
+              <div>
+                <h1 className="text-sm sm:text-base font-bold uppercase tracking-tight text-black m-0">
+                  OBSTETRIC IRON SUCROSE CLINICAL INFUSION ORDER SHEET
+                </h1>
+                <p className="text-[9.5px] text-gray-700 mt-0.5 m-0">
+                  Obstetric Anaemia Protocol · Ganzoni Deficit Calculation &amp; Administration Schedule
+                </p>
+              </div>
+              <div className="text-right text-[9.5px] text-gray-800 shrink-0 ml-4">
+                <div><strong>Order Date:</strong> {currentDate}</div>
+                <div className="mt-0.5">
+                  <strong>Status:</strong>{' '}
+                  <span className={confirmed ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
+                    {confirmed ? 'CLINICIAN CONFIRMED' : 'DRAFT / PENDING REVIEW'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 print-grid-2 gap-3 border border-gray-400 p-2.5 mb-2.5 print-avoid-break">
+              <div>
+                <h2 className="font-bold text-[10px] uppercase border-b border-gray-300 pb-1 mb-1 text-black">
+                  Patient Demographics
+                </h2>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[9.5px]">
+                  <div><span className="text-gray-600">Patient Name:</span> <strong>{inputs.patientName || '____________________'}</strong></div>
+                  <div><span className="text-gray-600">MRN / ID:</span> <strong>{inputs.patientId || '____________________'}</strong></div>
+                  <div><span className="text-gray-600">Age:</span> {inputs.age !== undefined ? `${inputs.age} years` : '—'}</div>
+                  <div><span className="text-gray-600">Sex:</span> <strong>FEMALE (Obstetric)</strong></div>
+                  {result.bookingWeightKg ? (
+                    <>
+                      <div><span className="text-gray-600">Booking Wt (Pre-preg):</span> <strong>{result.bookingWeightKg.toFixed(1)} kg</strong> (Ganzoni)</div>
+                      <div><span className="text-gray-600">Current Wt (Gestational):</span> <strong>{result.currentWeightKg.toFixed(1)} kg</strong> (Max Dose)</div>
+                    </>
+                  ) : (
+                    <div><span className="text-gray-600">Actual Weight:</span> {result.actualWeightKg > 0 ? `${result.actualWeightKg.toFixed(1)} kg` : '—'}</div>
+                  )}
+                  <div><span className="text-gray-600">Height:</span> {inputs.heightCm ? `${inputs.heightCm} cm` : 'Not recorded'}</div>
+                  {result.bmi && <div><span className="text-gray-600">BMI:</span> {result.bmi.toFixed(1)} kg/m²</div>}
+                  {result.ibw && (
+                    <div>
+                      <span className="text-gray-600">Devine IBW:</span> <strong>{result.ibw.toFixed(1)} kg</strong> (FEMALE)
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-gray-600">Dosing Weight:</span>{' '}
+                    <strong>{result.dosingWeightKg.toFixed(1)} kg</strong> {result.bookingWeightKg ? '(Booking Wt)' : result.isIbwUsed ? '(Devine IBW, BMI > 30)' : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h2 className="font-bold text-[10px] uppercase border-b border-gray-300 pb-1 mb-1 text-black">
+                  Baseline Laboratory Values &amp; Deficit
+                </h2>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[9.5px]">
+                  <div><span className="text-gray-600">Current Hb:</span> <strong>{inputs.currentHb !== undefined ? `${inputs.currentHb.toFixed(1)} g/dL` : '—'}</strong></div>
+                  <div><span className="text-gray-600">Target Hb:</span> <strong>{inputs.targetHb !== undefined ? `${inputs.targetHb.toFixed(1)} g/dL` : '—'}</strong></div>
+                  <div><span className="text-gray-600">Ferritin:</span> {inputs.ferritin !== undefined ? `${inputs.ferritin} µg/L` : 'Unspecified'}</div>
+                  <div><span className="text-gray-600">TSAT:</span> {inputs.tsat !== undefined ? `${inputs.tsat}%` : 'Unspecified'}</div>
+                  <div><span className="text-gray-600">Iron Stores:</span> {Math.round(result.ironStoresMg)} mg</div>
+                  <div><span className="text-gray-600">Ganzoni Deficit:</span> <strong>{Math.round(result.totalIronDeficitMg)} mg</strong></div>
+                  <div className="col-span-2 text-[9px] text-gray-600 pt-0.5">
+                    Formula: {result.ganzoniWeightKg.toFixed(1)} kg {result.bookingWeightKg ? '(Booking Wt)' : ''} × ({inputs.targetHb ?? 0} − {inputs.currentHb ?? 0}) × {settings.ganzoniFactor} + {Math.round(result.ironStoresMg)} mg
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border border-gray-400 p-2 mb-2.5 bg-gray-50 text-gray-900 print-avoid-break">
+              <div className="flex justify-between items-center text-[10px]">
+                <div>
+                  <strong>Prescribed Regimen:</strong>{' '}
+                  {isMaxMode ? 'Maximum-Dose Accelerated Course (Strictly ≤ 1× Weekly)' : 'Standard Routine Regimen'}
+                  {result.isCustomDoses && <span className="font-semibold text-teal-800"> (Clinician Adjusted Schedule)</span>}
+                </div>
+                <div>
+                  <strong>Total Planned Course:</strong> {Math.round(result.plannedTotalMg)} mg elemental iron ({result.allAdministrations.length} doses across {result.weeksTotal} weeks)
+                </div>
+              </div>
+            </div>
+
+            <div className="mb-2.5 print-avoid-break">
+              <h2 className="font-bold text-[10px] uppercase mb-1 text-black">Prescribed Administration Schedule</h2>
+              <table className="w-full text-left border-collapse border border-gray-400 text-[9.5px]">
+                <thead>
+                  <tr className="bg-gray-100 border-b border-gray-400 text-gray-800">
+                    <th className="p-1 border-r border-gray-400">#</th>
+                    <th className="p-1 border-r border-gray-400">Scheduled Date</th>
+                    <th className="p-1 border-r border-gray-400 text-right">Dose (mg)</th>
+                    <th className="p-1 border-r border-gray-400 text-right">Ampoules</th>
+                    <th className="p-1 border-r border-gray-400 text-right">Vol (mL)</th>
+                    <th className="p-1 border-r border-gray-400">Diluent (0.9% Saline)</th>
+                    <th className="p-1 border-r border-gray-400">Min Duration</th>
+                    <th className="p-1 border-r border-gray-400 text-right">Cumulative</th>
+                    <th className="p-1">Admin Sign / Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.allAdministrations.map((admin) => (
+                    <tr key={admin.adminNumber} className="border-b border-gray-300">
+                      <td className="p-1 border-r border-gray-300 font-bold">W{admin.weekNumber} · #{admin.adminNumber}</td>
+                      <td className="p-1 border-r border-gray-300">{admin.dateStr || `Day ${(admin.adminNumber - 1) * 7}`}</td>
+                      <td className="p-1 border-r border-gray-300 text-right font-mono font-bold">{admin.doseMg.toFixed(0)} mg</td>
+                      <td className="p-1 border-r border-gray-300 text-right font-mono">{admin.ampoules.toFixed(1)}</td>
+                      <td className="p-1 border-r border-gray-300 text-right font-mono">{admin.volumeMl.toFixed(0)} mL</td>
+                      <td className="p-1 border-r border-gray-300">{admin.diluentSalineMl} mL 0.9% NaCl</td>
+                      <td className="p-1 border-r border-gray-300">
+                        {admin.infusionDurationFormatted ||
+                          (admin.doseMg <= 100
+                            ? '≥ 15 min'
+                            : admin.doseMg <= 200
+                            ? '≥ 30 min'
+                            : admin.doseMg <= 300
+                            ? '≥ 1.5 h'
+                            : admin.doseMg <= 400
+                            ? '≥ 2.5 h'
+                            : '≥ 3.5 h')}
+                      </td>
+                      <td className="p-1 border-r border-gray-300 text-right font-mono">{Math.round(admin.cumulativeMg)} mg</td>
+                      <td className="p-1 border-r-0 text-gray-400">Initials: _______</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="border border-gray-400 p-2 mb-2.5 text-[9px] space-y-0.5 bg-gray-50 text-gray-900 print-avoid-break">
+              <h3 className="font-bold uppercase text-[9.5px] text-black">Mandatory Administration &amp; Nursing Directives:</h3>
+              <ol className="list-decimal pl-4 space-y-0.5 leading-tight">
+                <li><strong>Diluent:</strong> Strictly dilute only in sterile 0.9% NaCl (saline). NEVER dilute in 5% Dextrose/Glucose or sterile water.</li>
+                <li><strong>Max Dose Frequency &amp; Infusion Rate:</strong> Doses &gt; 200 mg must NEVER be given more than once weekly. Minimum infusion duration must strictly follow dose tiers: 100 mg ≥ 15 min (100 mL), 200 mg ≥ 30 min (100 mL), 300 mg ≥ 1.5 h (250 mL), 400 mg ≥ 2.5 h (400 mL), 500 mg ≥ 3.5 h (500 mL).</li>
+                <li><strong>Resuscitation Preparedness:</strong> Emergency resuscitation facilities and 1:1000 adrenaline must be immediately available.</li>
+                <li><strong>Monitoring:</strong> Assess vital signs prior to infusion, at 15 minutes, and on completion. Observe patient for at least 30 minutes post infusion.</li>
+                <li><strong>Extravasation:</strong> Confirm IV cannula patency before start. In case of paravenous leakage, immediately stop infusion.</li>
+              </ol>
+            </div>
+
+            <div className="grid grid-cols-2 print-grid-2 gap-4 border-t-2 border-black pt-2 print-avoid-break">
+              <div>
+                <div className="text-[9.5px] font-bold uppercase mb-2 text-black">Prescribing Medical Practitioner</div>
+                <div className="space-y-2 text-[9.5px]">
+                  <div>Signature: __________________________________________________</div>
+                  <div>Printed Name: _____________________________________________</div>
+                  <div>License / Provider #: ___________________ Date: _____________</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[9.5px] font-bold uppercase mb-2 text-black">Clinical Pharmacist / Verifying Clinician</div>
+                <div className="space-y-2 text-[9.5px]">
+                  <div>Signature: __________________________________________________</div>
+                  <div>Printed Name: _____________________________________________</div>
+                  <div>Pharmacy Verification Date: _________________ Time: __________</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function generateStandaloneOrderSheetHtml(inputs, result, settings, mode, confirmed) {
+        const isMaxMode = mode === 'max_dose';
+        const currentDate = new Date().toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+
+        const rowsHtml = result.allAdministrations
+          .map(
+            (a) => `
+          <tr>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;font-weight:bold;">W${a.weekNumber} · #${a.adminNumber}</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;">${a.dateStr || 'Day ' + (a.adminNumber - 1) * 7}</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;font-family:monospace;font-weight:bold;">${a.doseMg.toFixed(0)} mg</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;font-family:monospace;">${a.ampoules.toFixed(1)}</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;font-family:monospace;">${a.volumeMl.toFixed(0)} mL</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;">${a.diluentSalineMl} mL 0.9% NaCl</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;">${
+              a.infusionDurationFormatted ||
+              (a.doseMg <= 100
+                ? '≥ 15 min'
+                : a.doseMg <= 200
+                ? '≥ 30 min'
+                : a.doseMg <= 300
+                ? '≥ 1.5 h'
+                : a.doseMg <= 400
+                ? '≥ 2.5 h'
+                : '≥ 3.5 h')
+            }</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;font-family:monospace;">${Math.round(a.cumulativeMg)} mg</td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;color:#777;">Initials: _______</td>
+          </tr>`
+          )
+          .join('');
+
+        return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Obstetric Iron Sucrose Infusion Order Sheet - ${inputs.patientName || inputs.patientId || 'Patient'}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    @page { size: A4 portrait; margin: 8mm 10mm; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; margin: 0; padding: 10px; background: #fff; color: #111; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 10px; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .header { border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-start; }
+    h1 { font-size: 14px; margin: 0 0 2px; text-transform: uppercase; }
+    .sub { font-size: 9px; color: #444; margin: 0; }
+    .box { border: 1px solid #777; padding: 8px; margin-bottom: 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5px; margin: 4px 0; }
+    th { background: #f0f0f0; border-bottom: 1.5px solid #777; padding: 4px 6px; text-align: left; font-size: 9.5px; }
+    .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border-top: 2px solid #000; padding-top: 8px; margin-top: 10px; }
+    .print-bar { background: #0f766e; color: #fff; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .print-btn { background: #fff; color: #0f766e; font-weight: bold; border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+    .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+    @media print { .print-bar { display: none; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="print-bar">
+    <div><strong>Obstetric Iron Sucrose Clinical Order Sheet</strong> · Sized for A4 / Letter printing</div>
+    <button class="print-btn" onclick="window.print()">Print Document / Save PDF</button>
+  </div>
+
+  <div class="header avoid-break">
+    <div>
+      <h1>OBSTETRIC IRON SUCROSE CLINICAL INFUSION ORDER SHEET</h1>
+      <p class="sub">Obstetric Anaemia Protocol · Ganzoni Deficit Calculation &amp; Administration Schedule</p>
+    </div>
+    <div style="text-align:right;font-size:9.5px;">
+      <div><strong>Order Date:</strong> ${currentDate}</div>
+      <div style="margin-top:2px;"><strong>Status:</strong> ${confirmed ? '<span style="color:#2e7d32;font-weight:bold;">CLINICIAN CONFIRMED</span>' : '<span style="color:#b78103;font-weight:bold;">DRAFT / PENDING REVIEW</span>'}</div>
+    </div>
+  </div>
+
+  <div class="grid-2 box avoid-break">
+    <div>
+      <div style="font-weight:bold;text-transform:uppercase;border-bottom:1px solid #ccc;padding-bottom:2px;margin-bottom:4px;font-size:9.5px;">Patient Demographics</div>
+      <div><strong>Patient Name:</strong> ${inputs.patientName || '____________________'}</div>
+      <div><strong>MRN / ID:</strong> ${inputs.patientId || '____________________'}</div>
+      <div><strong>Age:</strong> ${inputs.age !== undefined ? `${inputs.age} years` : '—'} · <strong>Sex:</strong> FEMALE (Obstetric)</div>
+      ${result.bookingWeightKg ? `
+      <div><strong>Booking Weight (Pre-preg):</strong> <strong>${result.bookingWeightKg.toFixed(1)} kg</strong> (Ganzoni)</div>
+      <div><strong>Current Weight (Gestational):</strong> <strong>${result.currentWeightKg.toFixed(1)} kg</strong> (Max Single Dose)</div>
+      ` : `
+      <div><strong>Actual Weight:</strong> ${result.actualWeightKg > 0 ? `${result.actualWeightKg.toFixed(1)} kg` : '—'} ${inputs.heightCm ? '· <strong>Height:</strong> ' + inputs.heightCm + ' cm' : ''}</div>
+      `}
+      <div><strong>Dosing Weight:</strong> <strong>${result.dosingWeightKg.toFixed(1)} kg</strong> ${result.bookingWeightKg ? '(Booking Wt)' : result.isIbwUsed ? '(Devine IBW)' : ''}</div>
+    </div>
+    <div>
+      <div style="font-weight:bold;text-transform:uppercase;border-bottom:1px solid #ccc;padding-bottom:2px;margin-bottom:4px;font-size:9.5px;">Baseline Labs &amp; Deficit</div>
+      <div><strong>Current Hb:</strong> ${inputs.currentHb !== undefined ? `${inputs.currentHb.toFixed(1)} g/dL` : '—'} · <strong>Target Hb:</strong> ${inputs.targetHb !== undefined ? `${inputs.targetHb.toFixed(1)} g/dL` : '—'}</div>
+      <div><strong>Ferritin:</strong> ${inputs.ferritin !== undefined ? inputs.ferritin + ' µg/L' : 'Unspecified'} · <strong>TSAT:</strong> ${inputs.tsat !== undefined ? inputs.tsat + '%' : 'Unspecified'}</div>
+      <div><strong>Depot Stores:</strong> ${Math.round(result.ironStoresMg)} mg</div>
+      <div style="margin-top:2px;"><strong>Total Ganzoni Deficit:</strong> <strong style="font-size:11px;">${Math.round(result.totalIronDeficitMg)} mg</strong></div>
+    </div>
+  </div>
+
+  <div class="box avoid-break" style="background:#f9f9f9;font-size:9.5px;">
+    <strong>Prescribed Regimen:</strong> ${isMaxMode ? 'Maximum-Dose Accelerated Course (Strictly ≤ 1× Weekly)' : 'Standard Routine Regimen'}${result.isCustomDoses ? ' (Clinician Adjusted Schedule)' : ''} ·
+    <strong>Total Planned Course:</strong> ${Math.round(result.plannedTotalMg)} mg (${result.allAdministrations.length} administrations across ${result.weeksTotal} weeks)
+  </div>
+
+  <div class="avoid-break" style="margin-bottom:8px;">
+    <div style="font-weight:bold;text-transform:uppercase;margin-bottom:2px;font-size:9.5px;">Prescribed Administration Schedule</div>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Scheduled Date</th>
+          <th style="text-align:right;">Dose</th>
+          <th style="text-align:right;">Ampoules</th>
+          <th style="text-align:right;">Vol</th>
+          <th>Diluent (0.9% Saline)</th>
+          <th>Min Duration</th>
+          <th style="text-align:right;">Cumulative</th>
+          <th>Admin Sign</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="box avoid-break" style="font-size:8.5px;background:#fafafa;">
+    <strong style="text-transform:uppercase;display:block;margin-bottom:2px;font-size:9px;">Mandatory Administration &amp; Nursing Directives:</strong>
+    1. <strong>Diluent:</strong> Strictly dilute only in sterile 0.9% NaCl (saline). NEVER dilute in 5% Dextrose/Glucose or sterile water.<br>
+    2. <strong>Max Dose Frequency &amp; Infusion Rate:</strong> Doses &gt; 200 mg must NEVER be given more than once weekly. Minimum infusion duration must strictly follow dose tiers: 100 mg ≥ 15 min (100 mL), 200 mg ≥ 30 min (100 mL), 300 mg ≥ 1.5 h (250 mL), 400 mg ≥ 2.5 h (400 mL), 500 mg ≥ 3.5 h (500 mL).<br>
+    3. <strong>Resuscitation Preparedness:</strong> Emergency resuscitation facilities and 1:1000 adrenaline must be immediately available.<br>
+    4. <strong>Monitoring:</strong> Assess vitals prior to infusion, at 15 min, and on completion. Observe patient for at least 30 minutes post infusion.<br>
+    5. <strong>Extravasation:</strong> Confirm IV cannula patency before starting. In case of paravenous leakage, immediately stop infusion.
+  </div>
+
+  <div class="signatures avoid-break">
+    <div>
+      <div style="font-weight:bold;text-transform:uppercase;margin-bottom:8px;font-size:9.5px;">Prescribing Medical Practitioner</div>
+      <div style="line-height:1.9;">
+        Signature: ___________________________________________<br>
+        Printed Name: ______________________________________<br>
+        License #: ___________________ Date: _________________
+      </div>
+    </div>
+    <div>
+      <div style="font-weight:bold;text-transform:uppercase;margin-bottom:8px;font-size:9.5px;">Clinical Pharmacist / Verifying Clinician</div>
+      <div style="line-height:1.9;">
+        Signature: ___________________________________________<br>
+        Printed Name: ______________________________________<br>
+        Verification Date: _______________ Time: _______________
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+      }
+
+      function PrintOrderSheetModal({
+        isOpen,
+        onClose,
+        inputs,
+        result,
+        settings,
+        mode,
+        confirmed,
+        onCopyEhr,
+        isCopied,
+      }) {
+        const [printBlockedNotice, setPrintBlockedNotice] = useState(false);
+        const [downloadSuccess, setDownloadSuccess] = useState(false);
+
+        if (!isOpen) return null;
+
+        const handleBrowserPrint = () => {
+          try {
+            window.print();
+          } catch (err) {
+            setPrintBlockedNotice(true);
+          }
+        };
+
+        const handleDownloadHtml = () => {
+          const htmlContent = generateStandaloneOrderSheetHtml(
+            inputs,
+            result,
+            settings,
+            mode,
+            confirmed
+          );
+          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const safeName = (inputs.patientName || inputs.patientId || 'Patient').replace(
+            /[^a-zA-Z0-9_-]/g,
+            '_'
+          );
+          a.href = url;
+          a.download = `Iron_Sucrose_Infusion_Order_${safeName}.html`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+
+          setDownloadSuccess(true);
+          setTimeout(() => setDownloadSuccess(false), 3000);
+        };
+
+        return (
+          <ModalDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            maxWidth="min(94vw, 920px)"
+            bodyClassName="p-3 sm:p-5 md:p-6 bg-neutral-100 dark:bg-neutral-900"
+            showCloseButton={false}
+            title={
+              <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+                <div>
+                  <h2 className="text-[16px] sm:text-[18px] font-semibold text-neutral-900 dark:text-neutral-100 tracking-tight">
+                    Clinical Order Sheet
+                  </h2>
+                  <p className="text-[12px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Print via browser or download standalone HTML
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleBrowserPrint}
+                    className="min-h-[40px] px-4 py-2 text-[13px] font-medium text-white bg-teal-700 hover:bg-teal-800 dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-neutral-950 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Print / Save PDF
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadHtml}
+                    className="min-h-[40px] px-3.5 py-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
+                  >
+                    {downloadSuccess ? 'Downloaded' : 'Download HTML'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onCopyEhr}
+                    className="min-h-[40px] px-3.5 py-2 text-[13px] font-medium text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/80 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer"
+                  >
+                    {isCopied ? 'Copied note' : 'Copy note'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
+                    title="Close Preview"
+                    aria-label="Close Preview"
+                  >
+                    <IconX className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            }
+            footer={
+              <div className="w-full flex flex-wrap items-center justify-between gap-3 text-[12px] sm:text-[13px] text-neutral-600 dark:text-neutral-400">
+                <div>
+                  Verification:{' '}
+                  <strong
+                    className={
+                      confirmed
+                        ? 'text-teal-700 dark:text-teal-400 font-medium'
+                        : 'text-amber-700 dark:text-amber-400 font-medium'
+                    }
+                  >
+                    {confirmed ? 'Verified by clinician' : 'Pending review'}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleDownloadHtml}
+                    className="text-neutral-700 dark:text-neutral-300 hover:underline font-medium cursor-pointer"
+                  >
+                    Save offline HTML
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[40px] px-4 py-1.5 text-[13px] font-medium text-neutral-700 dark:text-neutral-200 bg-neutral-200/70 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            }
+          >
+            <div className="space-y-4">
+              {printBlockedNotice && (
+                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 rounded-xl px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+                  <span>
+                    Browser preview may restrict modal printing. Use <strong>Download HTML</strong> to open in a full tab.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownloadHtml}
+                    className="underline font-medium shrink-0 cursor-pointer"
+                  >
+                    Download now
+                  </button>
+                </div>
+              )}
+
+              <div className="w-full flex justify-center">
+                <PrintOrderSheet
+                  inputs={inputs}
+                  result={result}
+                  settings={settings}
+                  mode={mode}
+                  confirmed={confirmed}
+                  forScreenPreview={true}
+                />
+              </div>
+            </div>
+          </ModalDialog>
+        );
+      }
+
+      /* =====================================================================
+         MAIN APP
+         ===================================================================== */
+      const ADVANCED_SESSION_KEY = 'iron_calc_advanced_open';
+
+      function App() {
+        const [inputs, setInputs] = useState(() => ({ ...OBSTETRIC_DEFAULT_PRESET.inputs }));
+        const [settings, setSettings] = useState(() => ({ ...DEFAULT_PROTOCOL_SETTINGS }));
+        const [mode, setMode] = useState(OBSTETRIC_DEFAULT_PRESET.mode);
+        const [standardDoseMg, setStandardDoseMg] = useState(200);
+        const [standardFreqPerWeek, setStandardFreqPerWeek] = useState(2);
+        const [rounding, setRounding] = useState('amp');
+        const [customDoses, setCustomDoses] = useState(null);
+        const [confirmed, setConfirmed] = useState(false);
+        const [isCopied, setIsCopied] = useState(false);
+
+        const [showAdvanced, setShowAdvanced] = useState(() => {
+          try {
+            return window.sessionStorage.getItem(ADVANCED_SESSION_KEY) === 'true';
+          } catch (_) {
+            return false;
+          }
+        });
+
+        useEffect(() => {
+          try {
+            window.sessionStorage.setItem(ADVANCED_SESSION_KEY, String(showAdvanced));
+          } catch (_) {}
+        }, [showAdvanced]);
+
+        const { theme, toggleTheme } = useTheme();
+
+        const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+        const [isGuideOpen, setIsGuideOpen] = useState(false);
+        const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+        const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+        const [toast, setToast] = useState(null);
+
+        const result = useMemo(
+          () =>
+            calculateIronSucroseRegimen(
+              inputs,
+              settings,
+              mode,
+              standardDoseMg,
+              standardFreqPerWeek,
+              rounding,
+              customDoses
+            ),
+          [inputs, settings, mode, standardDoseMg, standardFreqPerWeek, rounding, customDoses]
+        );
+
+        const isScheduleReady = Boolean(
+          inputs.weightKg &&
+            inputs.weightKg > 0 &&
+            inputs.currentHb &&
+            inputs.currentHb > 0 &&
+            inputs.targetHb &&
+            inputs.targetHb > 0 &&
+            result.allAdministrations.length > 0
+        );
+
+        const handleRegimenSelect = (newMode, newDose, newFreq) => {
+          setMode(newMode);
+          setStandardDoseMg(newDose);
+          setStandardFreqPerWeek(newFreq);
+          setCustomDoses(null);
+          setConfirmed(false);
+        };
+
+        const handleDoseChange = (index, newDose) => {
+          const targetTotalMg =
+            rounding === 'amp'
+              ? Math.ceil(result.totalIronDeficitMg / settings.ampouleSizeMg - 1e-9) *
+                settings.ampouleSizeMg
+              : result.totalIronDeficitMg;
+
+          const newDoses = recalculateDosesWithCascade(
+            result.doses,
+            index,
+            newDose,
+            targetTotalMg,
+            mode,
+            result.maxSingleDoseMg,
+            standardDoseMg,
+            settings.ampouleSizeMg
+          );
+          setCustomDoses(newDoses);
+          setConfirmed(false);
+        };
+
+        const handleDeleteSession = (index) => {
+          if (result.doses.length <= 1) return;
+          const newDoses = result.doses.filter((_, idx) => idx !== index);
+          setCustomDoses(newDoses);
+          setConfirmed(false);
+          setToast({
+            id: Date.now().toString(),
+            message: 'Administration session deleted and schedule updated',
+            tone: 'info',
+          });
+        };
+
+        const handleResetDoses = () => {
+          setCustomDoses(null);
+          setConfirmed(false);
+          setToast({
+            id: Date.now().toString(),
+            message: 'Doses restored to standard distribution',
+            tone: 'info',
+          });
+        };
+
+        const handleAddSession = () => {
+          const doses = [...result.doses];
+          if (doses.length === 0) return;
+          const lastIdx = doses.length - 1;
+          const lastDose = doses[lastIdx];
+          if (lastDose > 100) {
+            const split1 = Math.round(lastDose / 2 / 50) * 50 || 100;
+            const split2 = lastDose - split1;
+            doses[lastIdx] = split1;
+            doses.push(split2);
+          } else {
+            doses.push(100);
+          }
+          setCustomDoses(doses);
+          setConfirmed(false);
+          setToast({
+            id: Date.now().toString(),
+            message: 'Added administration session',
+            tone: 'info',
+          });
+        };
+
+        const handleInputsChange = (newInputs) => {
+          setInputs({
+            ...newInputs,
+            isObstetric: true,
+            sex: 'female',
+          });
+          setConfirmed(false);
+        };
+
+        const performReset = () => {
+          setInputs({ ...OBSTETRIC_DEFAULT_PRESET.inputs });
+          setMode(OBSTETRIC_DEFAULT_PRESET.mode);
+          setStandardDoseMg(200);
+          setStandardFreqPerWeek(2);
+          setRounding('amp');
+          setCustomDoses(null);
+          setConfirmed(false);
+          setToast({
+            id: Date.now().toString(),
+            message: 'Cleared all fields (Target Hb 13 g/dL)',
+            tone: 'info',
+          });
+        };
+
+        const handlePrint = () => {
+          setIsPrintModalOpen(true);
+        };
+
+        const handleCopyEhr = () => {
+          const dateFormatted = new Date().toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          });
+
+          const currentHbStr =
+            inputs.currentHb !== undefined ? `${inputs.currentHb.toFixed(1)} g/dL` : 'Not recorded';
+          const targetHbStr =
+            inputs.targetHb !== undefined ? `${inputs.targetHb.toFixed(1)} g/dL` : 'Not recorded';
+          const hbDeficitStr =
+            inputs.currentHb !== undefined && inputs.targetHb !== undefined
+              ? `${(inputs.targetHb - inputs.currentHb).toFixed(1)} g/dL`
+              : 'N/A';
+
+          const weightDetails = result.bookingWeightKg
+            ? `Booking Weight (Pre-pregnancy): ${result.bookingWeightKg.toFixed(1)} kg (used for Ganzoni deficit)
+Current Weight (Gestational): ${result.currentWeightKg > 0 ? `${result.currentWeightKg.toFixed(1)} kg` : 'Not recorded'} (used for Max Single Dose evaluation)`
+            : `Actual Weight: ${result.actualWeightKg > 0 ? `${result.actualWeightKg.toFixed(1)} kg` : 'Not recorded'} | Height: ${inputs.heightCm ? inputs.heightCm + ' cm' : 'N/A'}${result.bmi ? ` | BMI: ${result.bmi.toFixed(1)} kg/m²` : ''}${result.ibw ? ` | Devine IBW (FEMALE): ${result.ibw.toFixed(1)} kg` : ''}
+Dosing Weight Used: ${result.dosingWeightKg.toFixed(1)} kg ${result.isIbwUsed ? '(Devine IBW applied due to BMI > 30)' : '(Actual)'}`;
+
+          const note = `=====================================================
+OBSTETRIC IRON SUCROSE CLINICAL DECISION SUPPORT NOTE
+Date: ${dateFormatted}
+Patient: ${inputs.patientName || 'Not recorded'} | MRN: ${inputs.patientId || 'Not recorded'}
+Age: ${inputs.age !== undefined ? `${inputs.age}y` : 'Not recorded'} | Sex: FEMALE (Obstetric Anaemia Protocol)
+${weightDetails}
+
+LABORATORY BASELINE:
+- Current Hb: ${currentHbStr} | Target Hb: ${targetHbStr} (Deficit: ${hbDeficitStr})
+- Ferritin: ${inputs.ferritin !== undefined ? inputs.ferritin + ' µg/L' : 'Not recorded'} | TSAT: ${inputs.tsat !== undefined ? inputs.tsat + '%' : 'Not recorded'}
+
+GANZONI CALCULATION:
+- Formula: ${result.ganzoniWeightKg.toFixed(1)} kg ${result.bookingWeightKg ? '(Booking Wt)' : ''} x ${result.hbDeficit > 0 ? result.hbDeficit.toFixed(1) : '0.0'} g/dL x ${settings.ganzoniFactor} + ${Math.round(result.ironStoresMg)} mg depot stores
+- Calculated Iron Deficit: ${Math.round(result.totalIronDeficitMg)} mg elemental iron
+- Planned Total Administered: ${Math.round(result.plannedTotalMg)} mg (${(result.plannedTotalMg / settings.ampouleSizeMg).toFixed(1)} ampoules)
+
+PRESCRIBED REGIMEN:
+- Mode: ${mode === 'max_dose' ? 'Accelerated Maximum-Dose (Strictly <= 1x weekly)' : `Standard Regimen (${standardDoseMg} mg x ${standardFreqPerWeek}x/wk)`}${result.isCustomDoses ? ' [Clinician-Adjusted Schedule]' : ''}
+- Maximum Single Dose: ${Math.round(result.maxSingleDoseMg)} mg (evaluated on Current Weight ${result.maxDoseWeightKg.toFixed(1)} kg: ${result.maxDoseWeightKg <= settings.weightThresholdKg ? `${settings.maxDoseRatePerKg} mg/kg` : '500 mg cap'})
+- Course Duration: ${result.weeksTotal} week(s) | Total Administrations: ${result.allAdministrations.length}
+
+ADMINISTRATION PROTOCOL & DILUTION:
+${result.allAdministrations
+  .map(
+    (a) =>
+      `  • Wk ${a.weekNumber} (#${a.adminNumber}) [${a.dateStr || 'Day ' + (a.adminNumber - 1) * 7}]: ${a.doseMg.toFixed(0)} mg in ${a.diluentSalineMl} mL 0.9% NaCl over ${a.infusionDurationStr.split('(')[0].trim()}`
+  )
+  .join('\n')}
+
+SAFETY & MONITORING DIRECTIVES:
+- Exclusively diluted in sterile 0.9% NaCl (saline). Never dilute in Glucose/Dextrose or sterile water.
+- Emergency resuscitation facilities and 1:1000 adrenaline immediately accessible.
+- Monitor vitals; observe patient for at least 30 minutes post-infusion.
+- Clinician Confirmed: ${confirmed ? 'YES' : 'PENDING'}
+=====================================================`;
+
+          copyTextToClipboard(note).then(() => {
+            setIsCopied(true);
+            setToast({
+              id: Date.now().toString(),
+              message: 'Clinical summary note copied to clipboard',
+              tone: 'success',
+            });
+            setTimeout(() => setIsCopied(false), 2500);
+          });
+        };
+
+        const autoStores =
+          result.dosingWeightKg > 0 && result.dosingWeightKg < settings.paediatricCutoffKg
+            ? settings.paediatricStoresRate * result.dosingWeightKg
+            : settings.adultStores;
+
+        return (
+          <div className="min-h-screen bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 font-sans antialiased overflow-x-hidden w-full max-w-full transition-colors">
+            <OfflineIndicator />
+
+            <Header theme={theme} onToggleTheme={toggleTheme} />
+
+            <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 print:hidden w-full min-w-0">
+              {/* Primary View */}
+              <section
+                aria-label="Primary obstetric dose calculator"
+                className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch"
+              >
+                <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
+                  <PatientInputsForm
+                    inputs={inputs}
+                    onChange={handleInputsChange}
+                    calculatedBmi={result.bmi}
+                    bookingBmi={result.bookingBmi}
+                  />
+
+                  <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+                  <RegimenSelector
+                    mode={mode}
+                    onModeChange={(newMode) => {
+                      setMode(newMode);
+                      setCustomDoses(null);
+                      setConfirmed(false);
+                    }}
+                    standardDoseMg={standardDoseMg}
+                    onStandardDoseChange={(d) => {
+                      setStandardDoseMg(d);
+                      setCustomDoses(null);
+                      setConfirmed(false);
+                    }}
+                    standardFreqPerWeek={standardFreqPerWeek}
+                    onStandardFreqChange={(f) => {
+                      setStandardFreqPerWeek(f);
+                      setCustomDoses(null);
+                      setConfirmed(false);
+                    }}
+                    settings={settings}
+                  />
+                </div>
+
+                <div className="lg:col-span-5">
+                  <CalculationSummary
+                    result={result}
+                    settings={settings}
+                    mode={mode}
+                    onPrint={handlePrint}
+                  />
+                </div>
+              </section>
+
+              {/* Progressive Disclosure Toggle */}
+              <div className="mt-8 pt-6 border-t border-neutral-200/80 dark:border-neutral-800/80 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((prev) => !prev)}
+                  aria-expanded={showAdvanced}
+                  aria-controls="advanced-panel"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 text-[13px] font-medium text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 rounded-xl hover:bg-neutral-100/80 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
+                >
+                  <span>{showAdvanced ? 'Hide advanced' : 'Advanced'}</span>
+                  <IconChevronDown
+                    className={`w-4 h-4 transition-transform duration-200 ${
+                      showAdvanced ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Collapsible Advanced Panel */}
+              <section
+                id="advanced-panel"
+                aria-hidden={!showAdvanced}
+                className="collapsible-grid"
+                data-open={showAdvanced ? 'true' : 'false'}
+              >
+                <div className="collapsible-inner">
+                  {showAdvanced && (
+                    <div className="pt-8 pb-6 space-y-10">
+                      {result.warnings.length > 0 && (
+                        <>
+                          <ClinicalAlerts warnings={result.warnings} />
+                          <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+                        </>
+                      )}
+
+                      <AdvancedParameters
+                        inputs={inputs}
+                        onChange={handleInputsChange}
+                        calculatedIbw={result.ibw}
+                        isIbwUsed={result.isIbwUsed}
+                        autoStores={autoStores}
+                        rounding={rounding}
+                        onRoundingChange={(r) => {
+                          setRounding(r);
+                          setCustomDoses(null);
+                          setConfirmed(false);
+                        }}
+                        onCopyEhr={handleCopyEhr}
+                        isCopied={isCopied}
+                        onOpenGuide={() => setIsGuideOpen(true)}
+                        onOpenSettings={() => setIsSettingsOpen(true)}
+                        onReset={() => setIsResetConfirmOpen(true)}
+                      />
+
+                      <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+                      <DetailedCalculationBreakdown
+                        result={result}
+                        settings={settings}
+                        mode={mode}
+                      />
+
+                      <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+                      <RegimenComparison
+                        inputs={inputs}
+                        settings={settings}
+                        currentResult={result}
+                      />
+
+                      <hr className="border-neutral-200/80 dark:border-neutral-800/80" />
+
+                      <p className="text-[12px] text-neutral-400 dark:text-neutral-500 leading-relaxed">
+                        <span className="font-medium text-neutral-600 dark:text-neutral-400">
+                          Clinical decision support notice:
+                        </span>{' '}
+                        This tool estimates maternal iron deficit via the Ganzoni equation using the obstetric dual-weight protocol and applies iron sucrose dosing parameters. It does not replace clinical judgment or local institutional guidelines. Confirm IV access, tolerance, and emergency resuscitation availability prior to infusion.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Administration Schedule: Revealed at the bottom once required dosing data is entered */}
+              <section
+                aria-label="Administration schedule"
+                className="collapsible-grid"
+                data-open={isScheduleReady ? 'true' : 'false'}
+              >
+                <div className="collapsible-inner">
+                  {isScheduleReady && (
+                    <div className="mt-8 pt-8 border-t border-neutral-200/80 dark:border-neutral-800/80">
+                      <ScheduleTable
+                        result={result}
+                        settings={settings}
+                        mode={mode}
+                        standardDoseMg={standardDoseMg}
+                        standardFreqPerWeek={standardFreqPerWeek}
+                        onRegimenSelect={handleRegimenSelect}
+                        onDoseChange={handleDoseChange}
+                        onDeleteSession={handleDeleteSession}
+                        onResetDoses={handleResetDoses}
+                        onAddSession={handleAddSession}
+                        confirmed={confirmed}
+                        onConfirmChange={setConfirmed}
+                        onPrint={handlePrint}
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+            </main>
+
+            {/* Printable Clinical Order Sheet (for browser @media print) */}
+            <PrintOrderSheet
+              inputs={inputs}
+              result={result}
+              settings={settings}
+              mode={mode}
+              confirmed={confirmed}
+            />
+
+            {/* Print Preview & Export Modal */}
+            <PrintOrderSheetModal
+              isOpen={isPrintModalOpen}
+              onClose={() => setIsPrintModalOpen(false)}
+              inputs={inputs}
+              result={result}
+              settings={settings}
+              mode={mode}
+              confirmed={confirmed}
+              onCopyEhr={handleCopyEhr}
+              isCopied={isCopied}
+            />
+
+            {/* Monograph & Protocol Settings Modals */}
+            <DilutionGuideModal
+              isOpen={isGuideOpen}
+              onClose={() => setIsGuideOpen(false)}
+            />
+
+            <ProtocolSettingsModal
+              isOpen={isSettingsOpen}
+              onClose={() => setIsSettingsOpen(false)}
+              settings={settings}
+              onChange={setSettings}
+            />
+
+            {/* Clear All Confirmation Dialog */}
+            <ConfirmDialog
+              isOpen={isResetConfirmOpen}
+              onClose={() => setIsResetConfirmOpen(false)}
+              onConfirm={performReset}
+              title="Clear All Fields?"
+              message="All entered patient details, weights, laboratory values, and customized schedules will be cleared, leaving only Target Hb at 13 g/dL."
+              confirmLabel="Clear All"
+              cancelLabel="Keep Values"
+              tone="warning"
+            />
+
+            {/* Floating Toast Notification */}
+            {toast && (
+              <NotificationToast
+                id={toast.id}
+                message={toast.message}
+                tone={toast.tone}
+                onDismiss={() => setToast(null)}
+              />
+            )}
+          </div>
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+
+    <!-- Service worker registration (requires https:// or localhost) -->
+    <script>
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function (err) {
+            console.warn('Service worker registration failed:', err);
+          });
+        });
+      }
+    </script>
+  </body>
+</html>
